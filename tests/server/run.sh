@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Manage the throwaway Prosody test server (podman).
 # Usage: [XMPP2_SERVER_PROFILE=full|nocarbons|nomam|noupload|a,b] run.sh start|stop|reset|status|logs|cert
-# Custom profile items: carbons, mam, upload, sha1 (SCRAM-SHA-256 only), cb
-# (no tls-server-end-point channel binding).
+# Custom profile items: carbons, mam (also muc_mam), upload, pep (no
+# PEP/pubsub), bookmarks (no mod_bookmarks, XEP-0402 and its compat layer),
+# sha1 (SCRAM-SHA-256 only), cb (no tls-server-end-point channel binding).
+# Any other Prosody module name in modules_enabled is switched off too.
 # Upload options: XMPP2_UPLOAD_LIMIT=BYTES (max-file-size, default 10 MiB),
 # XMPP2_UPLOAD_HTTPS=1 (upload URLs are https on XMPP2_TEST_HTTPS_PORT).
 set -euo pipefail

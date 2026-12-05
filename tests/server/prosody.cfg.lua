@@ -5,7 +5,7 @@ pidfile = "/tmp/prosody.pid"
 log = { { levels = { min = "info" }, to = "console" } }
 
 -- Server profile: XMPP2_DISABLE is a comma list of features to switch off
--- (carbons, mam, upload, sha1, cb); set via run.sh XMPP2_SERVER_PROFILE.
+-- (carbons, mam, upload, pep, bookmarks, sha1, cb, or any module name); set via run.sh XMPP2_SERVER_PROFILE.
 local disabled = {}
 for item in (Lua.os.getenv("XMPP2_DISABLE") or ""):gmatch("[^,]+") do
 	disabled[item] = true

@@ -18,8 +18,12 @@ switches it off.
 
 Profiles: `XMPP2_SERVER_PROFILE=full|nocarbons|nomam|noupload` (or a custom
 comma list such as `carbons,mam`) switches features off (custom items also
-`sha1`: SHA-256 SCRAM keys only, and `cb`: no `tls-server-end-point`
-channel binding); changing profile
+`sha1`: SHA-256 SCRAM keys only, `cb`: no `tls-server-end-point`
+channel binding, `pep`: no PEP and no pubsub, `bookmarks`: `mod_bookmarks`
+not loaded, so no XEP-0402 node and no `#compat` conversion; combined with
+`pep` only the private XML storage of XEP-0048 is left, the legacy
+bookmarks tests use `pep,bookmarks`; any other name in the server's
+`modules_enabled` list switches that module off); changing profile
 restarts the container. mod_offline is loaded, `max_archive_query_results`
 is 100 (matches the PLAN page size).
 
