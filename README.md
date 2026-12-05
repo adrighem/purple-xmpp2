@@ -19,30 +19,30 @@ the server archive and shows it in the right conversation, in order, once.
 
 ## Features
 
-| Feature | XEP | Status in v0.2 |
+| Feature | XEP | Status |
 | --- | --- | --- |
 | Everything the built-in XMPP plugin does, except the dropped parts below | | Inherited (forked from Pidgin 2.14.14) |
 | Message archive catch-up | XEP-0313 | 1:1 chats and group chats. Offline and other-device messages appear on login with their original time; room history on join comes from the room archive instead of replayed legacy history |
 | Message carbons | XEP-0280 | Messages you send or receive on other devices show up here |
 | Stream management | XEP-0198 | Batched acks, no blind resend of unacked messages. Since v0.2: after a network drop the session is resumed silently (the account stays online, rooms stay joined, unacked messages are resent or reported); if the server cannot resume, unacked messages are reported and the normal reconnect with archive catch-up follows |
 | HTTP file upload | XEP-0363 | Used for sending files; falls back to SI file transfer when the server has no upload service |
-| Message styling | XEP-0393 | New in v0.3: `*bold*`, `_italic_`, `~strike~`, `` `code` ``, code blocks and `> quotes` from other clients are shown formatted; see [Message styling](#message-styling) |
-| Inline images | XEP-0066, XEP-0363 | New in v0.3: a message that is one image link (usually an upload) shows the picture below the link; see [Inline images](#inline-images) |
 | Delivery receipts | XEP-0184 | Sent and received; optional notice line, signal `xmpp2-receipt` |
 | Chat markers | XEP-0333 | 1:1 chats: `displayed` is sent when you focus the conversation; signal `xmpp2-marker` |
-| Spam reporting | XEP-0377, XEP-0191 | Buddy menu "Report Spam and Block" and `/spam` in a 1:1 conversation (also for strangers) ask first, then block the contact and, if your server supports it, report them as spam with their last message's id. Servers without reports get a plain block |
+| Displayed sync to other devices | XEP-0490 | Focusing a 1:1 chat or room publishes the newest message as read, so Gajim, Conversations or Dino mark it read too. Outgoing only (Pidgin cannot be told to clear its unread state); account option "Sync read state to other devices" (default on) |
 | Message correction | XEP-0308 | Corrections show as a new "corrected:" line; `/correct TEXT` fixes your last message |
-| MUC self-ping | XEP-0410 | A joined room that has been quiet for 10 minutes is pinged through your own occupant JID. If the room no longer knows you (server restart, lost session), it is rejoined silently, the archive fills the gap and one notice is shown |
-| Room bookmark sync | XEP-0402, XEP-0048 | Saved chats of the buddy list are your bookmarks on the server: bookmarks you add on another device appear (and auto-join rooms are joined), chats you add, rename or remove here are published, and changes elsewhere arrive live. Servers without PEP bookmarks use the older private XML storage |
 | Message reactions | XEP-0444 | Reactions appear as a notice line ("Alice reacted 👍 to: “…”") in 1:1 chats and rooms; `/react EMOJI ...` reacts to the last message received, `/react` alone takes yours back |
 | Message retraction, moderation | XEP-0424, XEP-0425 | A retracted or moderated message is announced by a notice line (the original line stays, libpurple cannot delete it); `/retract` takes back your last message |
 | Message replies | XEP-0461 | A reply shows one quote line (`↪ Alice: “…”`) of the message it answers instead of the sender's fallback quote; replying from Pidgin is not possible yet |
 | Occupant id | XEP-0421 | In rooms that advertise it, the same person keeps its identity across a nick change for corrections, reactions and retractions |
-| Account migration from the built-in plugin | | Copies accounts, buddy list and room bookmarks |
-| Displayed sync to other devices | XEP-0490 | Focusing a 1:1 chat or room publishes the newest message as read, so Gajim, Conversations or Dino mark it read too. Outgoing only (Pidgin cannot be told to clear its unread state); account option "Sync read state to other devices" (default on) |
+| MUC self-ping | XEP-0410 | A joined room that has been quiet for 10 minutes is pinged through your own occupant JID. If the room no longer knows you (server restart, lost session), it is rejoined silently, the archive fills the gap and one notice is shown |
+| Room bookmark sync | XEP-0402, XEP-0048 | Saved chats of the buddy list are your bookmarks on the server: bookmarks you add on another device appear (and auto-join rooms are joined), chats you add, rename or remove here are published, and changes elsewhere arrive live. Servers without PEP bookmarks use the older private XML storage |
+| Spam reporting | XEP-0377, XEP-0191 | Buddy menu "Report Spam and Block" and `/spam` in a 1:1 conversation (also for strangers) ask first, then block the contact and, if your server supports it, report them as spam with their last message's id. Servers without reports get a plain block |
+| Message styling | XEP-0393 | New in v0.3: `*bold*`, `_italic_`, `~strike~`, `` `code` ``, code blocks and `> quotes` from other clients are shown formatted; see [Message styling](#message-styling) |
+| Inline images | XEP-0066, XEP-0363 | New in v0.3: a message that is one image link (usually an upload) shows the picture below the link; see [Inline images](#inline-images) |
+| Direct TLS via SRV | XEP-0368 | New in v0.3: `_xmpps-client._tcp` and `_xmpp-client._tcp` are both looked up and tried in priority order, direct TLS first on a tie, falling back to the next target on failure; the certificate is checked against your XMPP domain |
 | SCRAM-SHA-256 and channel binding | RFC 7677, RFC 5929, XEP-0440 | New in v0.3: SCRAM-SHA-256-PLUS > SCRAM-SHA-1-PLUS > SCRAM-SHA-256 > SCRAM-SHA-1 > PLAIN; `-PLUS` binds the login to the server's TLS certificate (`tls-server-end-point`) when the server offers it and libpurple's SSL plugin exposes the certificate (the GnuTLS plugin does; the NSS plugin of Debian and Ubuntu does not, so there plain SCRAM is used) |
 | Client state indication | XEP-0352 | New in v0.3: while you are idle or away the server is told `<inactive/>` and may hold back presence and typing noise (saves bandwidth and battery); `<active/>` when you are back |
-| Direct TLS via SRV | XEP-0368 | New in v0.3: `_xmpps-client._tcp` and `_xmpp-client._tcp` are both looked up and tried in priority order, direct TLS first on a tie, falling back to the next target on failure; the certificate is checked against your XMPP domain |
+| Account migration from the built-in plugin | | Copies accounts, buddy list and room bookmarks |
 | Delivery and read ticks in Pidgin | XEP-0184, XEP-0333 | Optional Pidgin plugin `pidgin-xmpp2-ticks` (new in v0.2.0): ✓ after your sent line when delivered, ✓✓ when displayed; see [Ticks in Pidgin](#ticks-in-pidgin) |
 
 ### How offline messages work

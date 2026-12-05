@@ -2,7 +2,7 @@
  * Copyright (C) 2026 purple-xmpp2 contributors
  */
 /**
- * @file selfping.c XEP-0410 MUC Self-Ping (ARCHITECTURE 7.11, M14.1)
+ * @file selfping.c XEP-0410 MUC Self-Ping (ARCHITECTURE 7.10, M14.1)
  *
  * A room that silently dropped us (server restart, netsplit, a session the
  * room timed out) looks joined to the user and delivers nothing.  One timer
