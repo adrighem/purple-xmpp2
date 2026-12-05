@@ -84,6 +84,16 @@ typedef struct {
 	 * The account MAM catch-up waits for it (ARCHITECTURE 5, 7.1).
 	 */
 	void (*carbons_settled)(JabberStream *js);
+	/*
+	 * jabber_stream_connect() without a configured connect server (also
+	 * for each XEP-0198 resumption attempt): return TRUE to take over
+	 * resolving and connecting the transport.  The module then hands the
+	 * socket or TLS connection to jabber_login_callback() /
+	 * jabber_login_callback_ssl() and keeps pending work in
+	 * js->srv_query_data, js->connect_data or js->gsc, so the inherited
+	 * close paths cancel it.  The first module returning TRUE wins.
+	 */
+	gboolean (*connect)(JabberStream *js);
 } X2Ext;
 
 /* Dispatchers, called from the inherited code. Safe with no modules. */
@@ -103,6 +113,8 @@ void x2_ext_chat_join_presence(JabberStream *js, JabberChat *chat,
                                xmlnode *muc_x);
 void x2_ext_chat_joined(JabberStream *js, JabberChat *chat);
 void x2_ext_stream_closing(JabberStream *js);
+/* TRUE if a module took over connecting (see connect above) */
+gboolean x2_ext_connect(JabberStream *js);
 
 /**
  * Called by the carbons module once per stream after its <enable/> IQ was

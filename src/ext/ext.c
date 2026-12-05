@@ -302,6 +302,21 @@ x2_ext_stream_closing(JabberStream *js)
 			e->stream_closing(js);
 }
 
+gboolean
+x2_ext_connect(JabberStream *js)
+{
+	const X2Ext *e;
+
+	g_return_val_if_fail(js != NULL, FALSE);
+	if (js->x2 == NULL)
+		return FALSE;
+
+	FOR_EACH_EXT(e)
+		if (e->connect && e->connect(js))
+			return TRUE;
+	return FALSE;
+}
+
 void
 x2_ext_carbons_settled(JabberStream *js)
 {

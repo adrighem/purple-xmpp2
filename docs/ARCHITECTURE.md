@@ -224,6 +224,7 @@ typedef struct {
     void (*chat_joined)(JabberStream *js, JabberChat *chat);  /* once per join */
     void (*stream_closing)(JabberStream *js);  /* top of jabber_close() */
     void (*carbons_settled)(JabberStream *js); /* carbons enable answered */
+    gboolean (*connect)(JabberStream *js);     /* TRUE: module connects (7.10) */
 } X2Ext;
 ```
 
@@ -237,6 +238,14 @@ server carbons; the MAM module waits for it when the server offers carbons
 and a module named `carbons` is registered (`x2_ext_registered()`), else it
 queries at `session_ready`. If it never comes, the MAM watchdog sends the
 query anyway after 30 s.
+
+`connect` runs in `jabber_stream_connect()` when no connect server is
+configured and old-style SSL is off, so also for every XEP-0198 resumption
+attempt. The first module returning TRUE resolves and connects itself and
+hands the socket or TLS connection to `jabber_login_callback()` /
+`jabber_login_callback_ssl()` (no longer static); pending work lives in
+`js->srv_query_data`, `js->connect_data` or `js->gsc`, which the inherited
+close paths already cancel.
 
 Call sites in upstream code (M1): `jabber_stream_new/free`, the disco chain
 in `disco.c` (server info, then a new own bare-JID `disco#info`, then roster),
