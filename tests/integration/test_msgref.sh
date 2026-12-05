@@ -207,3 +207,35 @@ count-ev kind=recv conv=bob@localhost n=2
 disconnect
 SCRIPT
 pass "reply shows one clean quote line, the fallback quote is cut"
+
+# ---- XEP-0421 occupant-id as the identity of a room reference ----
+NS_OCC="urn:xmpp:occupant-id:0"
+
+# 9. Only if the test server's room advertises occupant-id (Prosody 13 core
+# has no muc_occupant_id module in every build; the section is skipped then):
+# bob retracts his message after rejoining under another nick. The nick no
+# longer matches, the occupant-id does.
+peer bob --do "disco $ROOM" >"$WORK/roomdisco.log" 2>&1 || true
+if grep -q "PEER-FEATURE $NS_OCC" "$WORK/roomdisco.log"; then
+	peer_bg "$WORK/rbob3.log" bob --stay 50 --do "join $ROOM bobnick" \
+		--do "sleep 12" \
+		--do "groupsend $ROOM occ-oops" \
+		--do "bind S3 (?s)<body>occ-oops</body>.*?<stanza-id[^>]* id=['\"]([^'\"]+)['\"]" \
+		--do "sleep 4" \
+		--do "leave $ROOM" \
+		--do "sleep 1" \
+		--do "join $ROOM bobnick2" \
+		--do "sleep 1" \
+		--do "raw <message to='$ROOM' type='groupchat' id='or1'><retract xmlns='$NS_T' id='\${S3}'/>$FB</message>"
+	run_harness alice <<SCRIPT
+connect 30
+join $ROOM alicenick
+expect-ev timeout=25 kind=recv ctype=chat text=occ-oops
+expect-ev timeout=25 kind=system ctype=chat text=bobnick2 retracted a message: “occ-oops”
+leave $ROOM
+disconnect
+SCRIPT
+	pass "room retraction after a nick change is matched by occupant-id"
+else
+	echo "SKIP (section): the test room does not advertise $NS_OCC"
+fi

@@ -23,7 +23,7 @@ or `have` (inherited, kept).
 | Moderation (MUC) | 0425 | no | yes | done (v0.3: receive as notice; sending moderation later) |
 | Reactions | 0444 | no | yes | done (v0.3: shown as a notice line, `/react`) |
 | Replies | 0461 | no | yes | done (v0.3: receive as a quote line; sending later) |
-| Occupant id | 0421 | no | yes | later (used if present for corrections) |
+| Occupant id | 0421 | no | yes | done (v0.3: author identity of corrections, reactions and retractions in rooms that advertise it) |
 | Bookmarks 2 (PEP, autojoin sync) | 0402 | no (local blist only) | yes | later |
 | Client state indication | 0352 | no | yes | later (cheap: Pidgin idle/away) |
 | Direct TLS via SRV | 0368 | old-SSL option only | yes | later |

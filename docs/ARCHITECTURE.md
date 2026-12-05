@@ -152,7 +152,8 @@ src/
     receipts.c          XEP-0184
     markers.c           XEP-0333
     peerutil.c          caps policy, subscription gate, notice line (receipts, markers)
-    correct.c           XEP-0308 inbound check, marker, outbound hook
+    correct.c           XEP-0308 inbound check, marker, outbound hook, and
+                        the author identity shared with msgref (7.14)
     correct_cmd.c       /correct command
     msgref.c            XEP-0444 reactions, XEP-0424/0425 retraction and
                         moderation, XEP-0461 replies: inbound hook,
@@ -614,7 +615,8 @@ The author is the bare JID in 1:1 and, in a room, the XEP-0421 occupant-id
 when present and the room advertises `urn:xmpp:occupant-id:0` in its
 `disco#info` (cached by `mam_muc.c`, `x2_mam_room_has_occupant_id()`: a room
 that does not advertise it does not strip forged ids), else the full JID
-(room/nick).
+(room/nick). The rule lives in `x2_correct_sender()`, shared with the
+message references (7.14).
 
 Incoming `<replace id=X>` with a body is accepted only if X was recorded in
 the same conversation from the same author. An accepted correction is
@@ -1115,6 +1117,32 @@ Sending replies is not implemented (libpurple has no UI to pick a message),
 so `urn:xmpp:reply:0` is not advertised; `urn:xmpp:fallback:0` is, since
 fallbacks are understood.
 
+### 7.14 Occupant id (XEP-0421) as the identity of a reference
+
+Every check "was this written by the same person" in a room uses one
+function, `x2_correct_sender()` (`ext/correct.c`): corrections (7.6),
+retractions (7.12) and the reaction sets (7.11). In 1:1 it is the bare JID.
+In a room it is `occ:<occupant-id>` when the message carries
+`<occupant-id xmlns='urn:xmpp:occupant-id:0'/>` and the room advertises
+`urn:xmpp:occupant-id:0` in its `disco#info`, else the full JID `room/nick`.
+
+- Why the room must advertise it: only a room that implements XEP-0421
+  strips an `<occupant-id/>` an occupant adds to its own message. Without
+  that advertisement any occupant could claim another's id, so the element is
+  ignored and the nick decides. The disco result is the one `mam_muc.c` asks
+  before every join (`x2_mam_room_has_occupant_id()`); for an unknown room the
+  nick is used.
+- What it buys: the same occupant keeps its identity across a nick change,
+  so it can still correct, retract and replace its reactions, and somebody
+  who takes over an old nick is not taken for the author.
+- Conservative where the two identities meet: an original recorded under a
+  nick (written before the room stamped ids, or from a room that stamped
+  none) is not matched by a later message with an occupant-id, and the other
+  way round. The result is a refused correction or retraction, never an
+  accepted forged one.
+- A moderation does not depend on it: it is accepted from the bare room JID
+  only (7.12); the moderator's occupant-id in `<moderated/>` is not used.
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -1135,6 +1163,9 @@ fallbacks are understood.
   `disco#items` and our own bare JID; never for contacts or foreign
   domains (5).
 - Corrections: sender must match the original sender (7.6).
+- Occupant-id: used as the author identity only from a room that advertises
+  `urn:xmpp:occupant-id:0`; one function for corrections, retractions and
+  reactions (7.14).
 - Retraction: only the author of the original (same conversation, same
   sender identity) may retract; a moderation counts only from the bare JID
   of the room it is in (7.12). A fallback body of a retraction is never

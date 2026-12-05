@@ -28,7 +28,6 @@
 #include "core/replace_parse.h"
 #include "core/sid.h"
 #include "ext/correct.h"
-#include "ext/mam.h"
 #include "ext/msgref.h"
 #include "jutil.h"
 #include "namespaces.h"
@@ -428,9 +427,7 @@ msgref_inbound(JabberStream *js, X2Msg *m)
 	    purple_strequal(type, "error"))
 		return X2_PASS;
 
-	/* an occupant-id counts only from a room that stamps and strips them */
-	sender = x2_replace_sender(m->msg, from, groupchat, groupchat &&
-	                           x2_mam_room_has_occupant_id(js, m->archive));
+	sender = x2_correct_sender(js, m);
 	if (sender == NULL)
 		return X2_PASS;
 

@@ -553,6 +553,24 @@ Acceptance:
   fallback with an invalid range is not cut; the quote only comes from the
   conversation of the reply; markup in the quoted text is not interpreted.
 
+## M14.5: Occupant id (XEP-0421) for message references (done)
+
+Status: implemented (ARCHITECTURE 7.14). The author identity of corrections
+moved into one function, `x2_correct_sender()`, that corrections,
+retractions and reactions share. Tests: `unit-msgref` (one identity across a
+nick change for all three, other occupant, absent on the original, ignored in
+1:1, room without support), `unit-correct` (the helper),
+`tests/integration/test_msgref.sh` (retraction after a nick change, only when
+the test room advertises occupant-id).
+
+Acceptance:
+- In a room that advertises `urn:xmpp:occupant-id:0`, the same occupant
+  under a new nick can correct, retract and replace its reaction set; an
+  occupant that took the old nick cannot.
+- In a room that does not advertise it, an `<occupant-id/>` is ignored and
+  the nick decides, for all three; existing correction behavior is unchanged
+  (`unit-correct`, `integration-correct`).
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

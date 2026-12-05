@@ -30,6 +30,18 @@ x2_correct_state(JabberStream *js)
 	return js ? x2_ext_get_priv(js, &x2_ext_correct) : NULL;
 }
 
+char *
+x2_correct_sender(JabberStream *js, const X2Msg *m)
+{
+	gboolean groupchat = purple_strequal(
+		xmlnode_get_attrib(m->msg, "type"), "groupchat");
+
+	/* an occupant-id counts only from a room that stamps and strips them */
+	return x2_replace_sender(m->msg, xmlnode_get_attrib(m->msg, "from"),
+	                         groupchat, groupchat &&
+	                         x2_mam_room_has_occupant_id(js, m->archive));
+}
+
 static void
 correct_stream_new(JabberStream *js)
 {
@@ -105,11 +117,7 @@ correct_inbound(JabberStream *js, X2Msg *m)
 	    xmlnode_get_child(m->msg, "body") == NULL)
 		return X2_PASS;
 
-	/* an occupant-id counts only from a room that stamps and strips them */
-	sender = x2_replace_sender(m->msg, xmlnode_get_attrib(m->msg, "from"),
-	                           purple_strequal(type, "groupchat"),
-	                           purple_strequal(type, "groupchat") &&
-	                           x2_mam_room_has_occupant_id(js, m->archive));
+	sender = x2_correct_sender(js, m);
 	if (sender == NULL)
 		return X2_PASS;
 

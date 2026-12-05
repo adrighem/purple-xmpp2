@@ -714,6 +714,63 @@ test_reply_correction_marker_goes_first(Fixture *f, gconstpointer data)
 	                Q("x") "\ny2");
 }
 
+/* ---- occupant-id: one identity for corrections, reactions, retractions ---- */
+
+static void
+test_occupant_id_is_one_identity_for_all_references(Fixture *f,
+                                                    gconstpointer data)
+{
+	receive(f, GROUP("bob", "g1", SID("S1") OCC("B"), "orig"));
+	g_assert_cmpint(seen.count, ==, 1);
+
+	/* the same occupant under a new nick corrects ... */
+	receive(f, GROUP("robert", "g2", REPLACE("g1") OCC("B"), "fixed"));
+	g_assert_cmpstr(seen.body, ==, X2_REPLACE_MARKER "fixed");
+	/* ... and replaces its reaction set ... */
+	receive(f, GROUP_NOBODY("bob", "g3", OCC("B") REACT("S1", EM(THUMB))));
+	receive(f, GROUP_NOBODY("robert", "g4", OCC("B") REACT("S1", EM(PARTY))));
+	g_assert_cmpint(seen.notices, ==, 2);
+	/* ... and retracts, the old nick not needed */
+	receive(f, GROUP_NOBODY("robert", "g5", OCC("B") RETRACT("S1")));
+	g_assert_cmpint(seen.notices, ==, 3);
+	g_assert_cmpstr(seen.notice, ==,
+	                "robert retracted a message: " Q("orig"));
+}
+
+static void
+test_occupant_id_of_another_occupant_changes_nothing(Fixture *f,
+                                                     gconstpointer data)
+{
+	receive(f, GROUP("bob", "g1", SID("S1") OCC("B"), "orig"));
+	/* mallory takes bob's nick after bob left: another occupant-id */
+	receive(f, GROUP("bob", "g2", REPLACE("g1") OCC("M"), "evil"));
+	g_assert_cmpstr(seen.body, ==, "evil");
+	receive(f, GROUP_NOBODY("bob", "g3", OCC("M") RETRACT("S1")));
+	g_assert_cmpint(seen.notices, ==, 0);
+}
+
+static void
+test_occupant_id_absent_on_original_is_not_matched_later(Fixture *f,
+                                                         gconstpointer data)
+{
+	/* the original was written without an occupant-id (before the room
+	 * stamped them): its author is the nick, so a retraction that arrives
+	 * with an occupant-id has another identity and is not accepted */
+	receive(f, GROUP("bob", "g1", SID("S1"), "orig"));
+	receive(f, GROUP_NOBODY("bob", "g2", OCC("B") RETRACT("S1")));
+	g_assert_cmpint(seen.notices, ==, 0);
+	receive(f, GROUP_NOBODY("bob", "g3", RETRACT("S1")));
+	g_assert_cmpint(seen.notices, ==, 1);
+}
+
+static void
+test_occupant_id_is_ignored_in_1to1(Fixture *f, gconstpointer data)
+{
+	receive(f, CHAT("bob@localhost/p", "m1", OCC("B"), "orig"));
+	receive(f, CHAT_NOBODY("bob@localhost/q", "r1", OCC("Z") RETRACT("m1")));
+	g_assert_cmpint(seen.notices, ==, 1);
+}
+
 /* ---- the message /react and /retract take ---- */
 
 static void
@@ -868,6 +925,13 @@ main(int argc, char **argv)
 	T("reply/room", test_reply_in_room_by_stanza_id);
 	T("reply/per-conversation", test_reply_quote_is_per_conversation);
 	T("reply/correction", test_reply_correction_marker_goes_first);
+	T("occupant-id/all-references",
+	  test_occupant_id_is_one_identity_for_all_references);
+	T("occupant-id/other-occupant",
+	  test_occupant_id_of_another_occupant_changes_nothing);
+	T("occupant-id/absent-on-original",
+	  test_occupant_id_absent_on_original_is_not_matched_later);
+	T("occupant-id/1to1", test_occupant_id_is_ignored_in_1to1);
 	T("last/1to1", test_last_received_1to1);
 	T("last/room-stanza-id", test_last_received_room_needs_stanza_id);
 	T("last/untrusted-stanza-id", test_untrusted_room_stanza_id_not_used);
