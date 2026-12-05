@@ -12,12 +12,11 @@
 #define XMPP2_CORE_MDS_PROTO_H_
 
 #include <glib.h>
+#include "pep_publish.h"
 #include "xmlnode.h"
 
 #define X2_NS_MDS_DISPLAYED "urn:xmpp:mds:displayed:0"
 #define X2_NS_PUBSUB "http://jabber.org/protocol/pubsub"
-#define X2_NS_PUBSUB_PUBLISH_OPTIONS \
-	"http://jabber.org/protocol/pubsub#publish-options"
 
 /**
  * Builds the <pubsub/> payload of the publication IQ (XEP-0490 4.2): one

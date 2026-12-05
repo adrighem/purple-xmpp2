@@ -5,26 +5,14 @@
  * @file mds_proto.c XEP-0490 publication builder
  */
 #include "mds_proto.h"
+#include "pep_publish.h"
 #include "sid.h"
-
-static void
-add_field(xmlnode *form, const char *var, const char *type, const char *value)
-{
-	xmlnode *field = xmlnode_new_child(form, "field");
-	xmlnode *v;
-
-	xmlnode_set_attrib(field, "var", var);
-	if (type != NULL)
-		xmlnode_set_attrib(field, "type", type);
-	v = xmlnode_new_child(field, "value");
-	xmlnode_insert_data(v, value, -1);
-}
 
 xmlnode *
 x2_mds_publish_new(const char *conversation, const char *archive,
                    const char *stanza_id)
 {
-	xmlnode *pubsub, *publish, *item, *displayed, *sid, *opts, *form;
+	xmlnode *pubsub, *publish, *item, *displayed, *sid;
 
 	if (conversation == NULL || *conversation == '\0' ||
 	    archive == NULL || *archive == '\0' ||
@@ -44,14 +32,6 @@ x2_mds_publish_new(const char *conversation, const char *archive,
 	xmlnode_set_attrib(sid, "by", archive);
 	xmlnode_set_attrib(sid, "id", stanza_id);
 
-	opts = xmlnode_new_child(pubsub, "publish-options");
-	form = xmlnode_new_child(opts, "x");
-	xmlnode_set_namespace(form, "jabber:x:data");
-	xmlnode_set_attrib(form, "type", "submit");
-	add_field(form, "FORM_TYPE", "hidden", X2_NS_PUBSUB_PUBLISH_OPTIONS);
-	add_field(form, "pubsub#persist_items", NULL, "true");
-	add_field(form, "pubsub#max_items", NULL, "max");
-	add_field(form, "pubsub#send_last_published_item", NULL, "never");
-	add_field(form, "pubsub#access_model", NULL, "whitelist");
+	xmlnode_insert_child(pubsub, x2_pep_publish_options_new(x2_pep_pairs_persistent));
 	return pubsub;
 }

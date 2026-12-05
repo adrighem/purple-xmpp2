@@ -129,6 +129,7 @@ add_library(x2core STATIC
     src/core/jid.c
     src/core/mam_proto.c
     src/core/msgref_parse.c
+    src/core/pep_publish.c
     src/core/reactlog.c
     src/core/receipt_parse.c
     src/core/replace_parse.c

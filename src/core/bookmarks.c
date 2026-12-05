@@ -7,9 +7,8 @@
 #include <string.h>
 
 #include "bookmarks.h"
+#include "pep_publish.h"
 
-#define NS_DATA "jabber:x:data"
-#define NS_PUBLISH_OPTIONS "http://jabber.org/protocol/pubsub#publish-options"
 
 /* ---- text from the wire ---- */
 
@@ -299,31 +298,10 @@ x2_bookmark_build_item(const X2Bookmark *b)
 	return item;
 }
 
-static void
-add_field(xmlnode *x, const char *var, const char *type, const char *value)
-{
-	xmlnode *f = xmlnode_new_child(x, "field");
-
-	xmlnode_set_attrib(f, "var", var);
-	if (type != NULL)
-		xmlnode_set_attrib(f, "type", type);
-	xmlnode_insert_data(xmlnode_new_child(f, "value"), value, -1);
-}
-
 xmlnode *
 x2_bookmark_publish_options(void)
 {
-	xmlnode *po = xmlnode_new("publish-options");
-	xmlnode *x = xmlnode_new_child(po, "x");
-
-	xmlnode_set_namespace(x, NS_DATA);
-	xmlnode_set_attrib(x, "type", "submit");
-	add_field(x, "FORM_TYPE", "hidden", NS_PUBLISH_OPTIONS);
-	add_field(x, "pubsub#persist_items", NULL, "true");
-	add_field(x, "pubsub#max_items", NULL, "max");
-	add_field(x, "pubsub#send_last_published_item", NULL, "never");
-	add_field(x, "pubsub#access_model", NULL, "whitelist");
-	return po;
+	return x2_pep_publish_options_new(x2_pep_pairs_persistent);
 }
 
 static xmlnode *

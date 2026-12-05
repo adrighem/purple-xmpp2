@@ -199,6 +199,7 @@ src/
     selfping.c          XEP-0410 answer classification, idle timing
     bookmarks.c         XEP-0402/0048 parse and build, text bounds, publish-options
     mds_proto.c         XEP-0490 PEP publication with publish-options
+    pep_publish.c       <publish-options/> form shared by bookmarks and MDS
     spam_proto.c        XEP-0191 <block/> with XEP-0377 <report/> builder
     http_get.c          GET request, response head, chunked body, redirects
     http_rx.c           receiver of one GET response (status, caps, end)
@@ -1342,7 +1343,8 @@ conversation's bare JID, payload `<displayed><stanza-id by=ARCHIVE
 id=STANZA_ID/></displayed>` (by = our own bare JID for 1:1, the room JID for
 groupchat), with publish-options `pubsub#persist_items=true`,
 `pubsub#max_items=max`, `pubsub#send_last_published_item=never` and
-`pubsub#access_model=whitelist` (`core/mds_proto.c`, unit tested).
+`pubsub#access_model=whitelist` (`core/mds_proto.c`, unit tested; the form
+comes from `core/pep_publish.c`, shared with the bookmarks, 7.11).
 
 It is sent only if (a) the account option "Sync read state to other devices"
 (`mds_sync`, default on) is set, (b) the disco#info of our own account
