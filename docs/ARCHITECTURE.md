@@ -224,6 +224,8 @@ typedef struct {
     void (*session_ready)(JabberStream *js);   /* PURPLE_CONNECTED */
     X2Verdict (*inbound)(JabberStream *js, X2Msg *m);
     void (*outbound)(JabberStream *js, xmlnode *message, X2Out *o);
+    /* libpurple HTML for the body text at delivery (message.c), or NULL */
+    char *(*body_html)(JabberStream *js, xmlnode *msg, const char *text);
     gboolean (*chat_joining)(JabberStream *js, JabberChat *chat); /* TRUE: hold the join */
     void (*chat_join_presence)(JabberStream *js, JabberChat *chat, xmlnode *muc_x);
     void (*chat_joined)(JabberStream *js, JabberChat *chat);  /* once per join */
@@ -242,6 +244,11 @@ server carbons; the MAM module waits for it when the server offers carbons
 and a module named `carbons` is registered (`x2_ext_registered()`), else it
 queries at `session_ready`. If it never comes, the MAM watchdog sends the
 query anyway after 30 s.
+
+`body_html` is asked by `message.c` where it turns a `<body/>` into
+`jm->body`, after the inbound chain has run (so after corrections rewrote the
+text): the first module that returns a string wins, otherwise the text is
+escaped as before. The module owns the escaping of the text it is given.
 
 Call sites in upstream code (M1): `jabber_stream_new/free`, the disco chain
 in `disco.c` (server info, then a new own bare-JID `disco#info`, then roster),

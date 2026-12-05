@@ -252,6 +252,24 @@ x2_ext_outbound(JabberStream *js, xmlnode *message, X2Out *o)
 			e->outbound(js, message, o);
 }
 
+char *
+x2_ext_body_html(JabberStream *js, xmlnode *msg, const char *text)
+{
+	const X2Ext *e;
+
+	g_return_val_if_fail(msg != NULL, NULL);
+	if (js == NULL || js->x2 == NULL)
+		return NULL;
+
+	FOR_EACH_EXT(e) {
+		char *html;
+
+		if (e->body_html && (html = e->body_html(js, msg, text)) != NULL)
+			return html;
+	}
+	return NULL;
+}
+
 gboolean
 x2_ext_chat_joining(JabberStream *js, JabberChat *chat)
 {
