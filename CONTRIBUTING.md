@@ -47,7 +47,7 @@ cmake -S . -B build -G Ninja -DBUILD_TESTING=ON -DXMPP2_TEST_HOOKS=ON
 cmake --build build
 ctest --test-dir build -L unit           # fast, no external tools
 ctest --test-dir build -L smoke          # Pidgin under Xvfb
-ctest --test-dir build -L integration    # needs podman and python3-venv
+ctest --test-dir build -L integration -j 6  # needs podman, python3-venv
 ```
 
 Tests exit 77 (skipped) when a prerequisite such as podman, Xvfb, or Pidgin is

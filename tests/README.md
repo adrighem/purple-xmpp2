@@ -237,12 +237,20 @@ plugin is.
 
 `tests/CMakeLists.txt` (included via `if(BUILD_TESTING) add_subdirectory(tests)`)
 builds `xmpp2-harness` and registers tests by label: `unit` (export check,
-plus `tests/unit/` if present), `smoke`, `integration` (needs podman, serial).
+plus `tests/unit/` if present), `smoke`, `integration` (needs podman).
 Missing tools give exit 77 (skipped).
 
     ctest --test-dir build -L unit
     ctest --test-dir build -L smoke
-    ctest --test-dir build -L integration
+    ctest --test-dir build -L integration -j 6
+
+Integration tests run in parallel. Each test takes one of
+`XMPP2_TEST_SLOTS` server slots (CMake cache variable, default 6) with
+`flock` in `integration/run_if_podman.sh`: slot 0 is the configured server
+(`XMPP2_TEST_CONTAINER`, ports from `XMPP2_TEST_C2S_PORT` and friends),
+slot K is container `<name>-sK` with every port shifted by K*100, and its
+own scratch dir. Use `-j` no larger than the slot count (extra tests wait
+for a free slot). `-DXMPP2_TEST_SLOTS=1` restores one shared server.
 
 Test-only hooks in the plugin (`XMPP2_TEST_MAM_STALL` and the like) exist
 only with `-DXMPP2_TEST_HOOKS=ON` (CI sets it). ctest passes
