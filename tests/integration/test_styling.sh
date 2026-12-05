@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 purple-xmpp2 contributors
-# XEP-0393 message styling, receiving (PLAN M14.2, ARCHITECTURE 7.11). A
+# XEP-0393 message styling, receiving (PLAN M14.11, ARCHITECTURE 7.20). A
 # slixmpp peer (bob) sends styled bodies; the harness (alice) must get the
 # libpurple HTML (checked with the harness' html=/htmleq= filters; EV lines
 # and text= have markup stripped). Needs prpl-xmpp2:

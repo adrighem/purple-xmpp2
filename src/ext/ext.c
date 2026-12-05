@@ -9,7 +9,7 @@
  * table entry below.  The table order is the order of the inbound chain
  * (ARCHITECTURE 6): carbons, receipts-answer, mam, correction, upload,
  * receipts, markers, styling (no inbound hook), inlineimg (last: it must
- * only see messages that will be delivered, ARCHITECTURE 7.10).
+ * only see messages that will be delivered, ARCHITECTURE 7.19).
  * receipts-answer must stay before mam (see receipts.c).  Per-stream
  * module state goes through x2_ext_get_priv(), not through shared headers.
  */

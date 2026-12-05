@@ -354,12 +354,12 @@ Order of the inbound chain (registry order matters and is fixed):
 4. `correction`, `upload`, `receipts`, `markers` (table order): rewrite
    corrections, consume pure control messages (`<received/>`,
    `<displayed/>` without body).
-   Then `inlineimg` (last in the table, 7.10): never changes or consumes the
+   Then `inlineimg` (last in the table, 7.19): never changes or consumes the
    message; it only starts a background fetch for a message that all modules
    before it let through, so the text is delivered as before.
 5. Deliver: `msgctx` calls the upstream handlers in `message.c` with the
    context. Where `message.c` turns the `<body/>` into HTML it asks the
-   `body_html` hook (5): XEP-0393 styling (7.11) renders the text as it is
+   `body_html` hook (5): XEP-0393 styling (7.20) renders the text as it is
    after the chain above, so a correction's "corrected: " prefix is already in
    it. `dir=OUT` writes into the IM conversation for `peer` with
    `PURPLE_MESSAGE_SEND | PURPLE_MESSAGE_REMOTE_SEND`; `dir=IN` keeps the
@@ -971,7 +971,7 @@ the view was rebuilt; a contact that answers without the request caps
 a test hook (`XMPP2_TEST_HOOKS`, `XMPP2_TICKS_TEST_PEER`) sends a line and
 logs the view's text after each update.
 
-### 7.10 Inline images from shared links (XEP-0066, XEP-0363)
+### 7.19 Inline images from shared links (XEP-0066, XEP-0363)
 
 Implemented in `core/inline_img.c` (which messages are an image link, magic
 bytes, pixel size), `core/http_get.c` (request, response head, chunked body,
@@ -1065,7 +1065,7 @@ contact in your roster, or from you). Tests: `unit-inline_img`,
 https: contact, stranger, fake image, size cap, own message from another
 device, MAM catch-up with the queue, rooms, sign-off with fetches running).
 
-### 7.11 Message styling (XEP-0393), receiving
+### 7.20 Message styling (XEP-0393), receiving
 
 Implemented in `core/styling.c` (the parser, pure, unit tested) and
 `ext/styling.c` (the `body_html` hook, option and disco feature). It is not
@@ -1165,11 +1165,11 @@ correction, option off and the disco feature).
 - Receipts only to roster contacts with subscription, never for MAM/carbons.
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.
-- Styling (7.11): the body text is escaped character by character, the
+- Styling (7.20): the body text is escaped character by character, the
   only markup is fixed tags; `<unstyled/>`, XHTML-IM, `error` and
   `headline` messages are not styled; input is bounded (64 KiB, depth 8,
   linear scans).
-- Inline images (7.10): fetch only for contacts in the roster and our own
+- Inline images (7.19): fetch only for contacts in the roster and our own
   messages (rooms by option, default off); the body must be exactly the
   one link (and equal to the OOB url if there is one); https only unless
   the plaintext option is on, also across redirects (three at most); a

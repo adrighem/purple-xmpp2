@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 purple-xmpp2 contributors
-# Inline images from shared links (PLAN M14.1, ARCHITECTURE 7.10). Peers
+# Inline images from shared links (PLAN M14.10, ARCHITECTURE 7.19). Peers
 # upload pictures to Prosody's http_file_share (https URLs, XMPP2_UPLOAD_HTTPS)
 # and send the links; the harness (alice) must show the text at once and the
 # picture as a follow-up IMAGES line. Needs prpl-xmpp2:

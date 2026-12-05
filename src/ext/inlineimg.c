@@ -9,7 +9,7 @@
  * any other message; this module then fetches the link in the background and
  * appends the picture to the conversation as a follow-up line
  * (purple_imgstore + <IMG ID>, PURPLE_MESSAGE_IMAGES).  The conversation is
- * never held back (ARCHITECTURE 7.10), so ordering, dedup, receipts and
+ * never held back (ARCHITECTURE 7.19), so ordering, dedup, receipts and
  * markers are unaffected by a slow or dead image server.
  *
  * Where: last in the inbound chain, so only messages that will be delivered
@@ -41,7 +41,7 @@
 
 extern const X2Ext x2_ext_inlineimg;
 
-/* Account options (ARCHITECTURE 7.10) */
+/* Account options (ARCHITECTURE 7.19) */
 #define X2_IMG_OPT_CONTACTS "inline_images"
 #define X2_IMG_OPT_ROOMS    "inline_images_rooms"
 #define X2_IMG_OPT_MAX_KIB  "inline_images_max_kib"
@@ -275,7 +275,7 @@ oob_url_of(xmlnode *msg)
 }
 
 /*
- * The fetch policy of an incoming message (ARCHITECTURE 7.10): contacts of
+ * The fetch policy of an incoming message (ARCHITECTURE 7.19): contacts of
  * the roster and our own messages from other devices with the first option,
  * room occupants (and private messages inside a room) with the second.
  * Returns the job to run, or NULL.

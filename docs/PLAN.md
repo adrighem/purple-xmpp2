@@ -482,9 +482,9 @@ Acceptance:
   `pidgin` and the same `purple-xmpp2` version; `purple-xmpp2` itself has no
   GTK dependency.
 
-## M14.1: inline images from shared links (v0.3, done)
+## M14.10: inline images from shared links (v0.3, done)
 
-Design in ARCHITECTURE 7.10. A link to an image (HTTP Upload URL, XEP-0066
+Design in ARCHITECTURE 7.19. A link to an image (HTTP Upload URL, XEP-0066
 `jabber:x:oob`, or a bare `https` link) shows the picture in the conversation.
 
 Acceptance:
@@ -507,9 +507,9 @@ Acceptance:
 - Account options `inline_images` (on), `inline_images_rooms` (off),
   `inline_images_max_kib` (5120).
 
-## M14.2: message styling (XEP-0393), receiving (v0.3, done)
+## M14.11: message styling (XEP-0393), receiving (v0.3, done)
 
-Design in ARCHITECTURE 7.11. Strong (`*`), emphasis (`_`), strike through
+Design in ARCHITECTURE 7.20. Strong (`*`), emphasis (`_`), strike through
 (`~`), preformatted spans and blocks (graves) and quotations (`>`) in received
 messages show as bold, italic, strike through, monospace and gray quoted text;
 the directive characters stay visible.
