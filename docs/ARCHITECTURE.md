@@ -199,6 +199,7 @@ src/
     selfping.c          XEP-0410 answer classification, idle timing
     bookmarks.c         XEP-0402/0048 parse and build, text bounds, publish-options
     mds_proto.c         XEP-0490 PEP publication with publish-options
+    msg_order.c         bodyless messages that must keep archive order (mam)
     pep_publish.c       <publish-options/> form shared by bookmarks and MDS
     spam_proto.c        XEP-0191 <block/> with XEP-0377 <report/> builder
     http_get.c          GET request, response head, chunked body, redirects
@@ -402,7 +403,9 @@ Order of the inbound chain (registry order matters and is fixed):
    MUC).
 3. `mam` (dedup and ordering): drop if `key` already seen. If the archive is
    in `SYNCING` and `src` is LIVE or CARBON, queue an `x2_msg_dup()` and
-   return `X2_DEFERRED` (ownership: see above). The
+   return `X2_DEFERRED` (ownership: see above). Bodyless messages pass at once
+   unless `x2_msg_keeps_order()` (`core/msg_order.c`, 7.13) says they refer to
+   queued history. The
    queue is flushed to the UI (with dedup) on `LIVE`, on watchdog expiry and
    on stream teardown: a duplicate beats a lost message.
    An archive result whose key (stanza-id or origin-id) matches an undelayed
@@ -1170,10 +1173,11 @@ Corrections are not recorded as originals.
 
 Ordering with the catch-up: a live message that arrives while the account
 archive is syncing is queued by `mam` (6, step 3) and shown after the
-catch-up. A bodyless message that `x2_msgref_is_reference()` accepts (a
-valid `<reactions/>`, a retraction or a moderation) is queued like one with a
-body; other bodyless messages (chat states, receipts, markers) still pass at
-once. Otherwise an offline reaction would be handled before the message it
+catch-up. A bodyless message that `x2_msg_keeps_order()` accepts (a valid
+`<reactions/>`, a retraction or a moderation) is queued like one with a body; other bodyless messages (chat states, receipts, markers) still pass at
+once. `core/msg_order.c` is the only place that names these kinds (it asks
+`x2_msgref_is_reference()`), so `mam` does not depend on `msgref`; a new kind
+that must keep its order is added there. Otherwise an offline reaction would be handled before the message it
 refers to (still in the queue), and shown as "to a message" without the quote.
 
 Receive. A message with a `<reactions id=X>` is consumed whether or not it

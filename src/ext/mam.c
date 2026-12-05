@@ -21,7 +21,7 @@
 #include "core/dedup.h"
 #include "core/jid.h"
 #include "core/mam_proto.h"
-#include "core/msgref_parse.h"
+#include "core/msg_order.h"
 #include "core/sid.h"
 #include "ext/mam.h"
 #include "jutil.h"
@@ -283,12 +283,12 @@ mam_inbound(JabberStream *js, X2Msg *m)
 	}
 
 	/* Bodyless messages (chat states, receipts, markers, a room subject)
-	 * are not history: holding them back only delays them.  Reactions and
-	 * retractions are: they refer to a message that may sit in the queue,
-	 * and must not be handled before it (ARCHITECTURE 7.13). */
+	 * are not history: holding them back only delays them.  Messages that
+	 * refer to another one (reactions, retractions) are: that message may
+	 * sit in the queue and must be handled first (x2_msg_keeps_order()). */
 	if (a->phase == X2_MAM_SYNCING &&
 	    xmlnode_get_child(m->msg, "body") == NULL &&
-	    !x2_msgref_is_reference(m->msg))
+	    !x2_msg_keeps_order(m->msg))
 		return X2_PASS;
 
 	if (a->phase == X2_MAM_SYNCING &&
