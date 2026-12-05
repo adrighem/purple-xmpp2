@@ -1453,7 +1453,10 @@ write. Before libpurple's decoder sees the bytes, `x2_img_sniff()` checks the
 magic bytes (PNG, JPEG, GIF, WebP) and reads the pixel size from the header
 (JPEG: the first SOF marker; WebP: VP8, VP8L and VP8X), and refuses a picture
 over 24 million pixels or 16384 pixels on a side, so a small file cannot
-inflate into gigabytes. The `Content-Type` is checked from the response head
+inflate into gigabytes. A GIF is walked block by block (cheap and bounded by
+the file size): a frame outside the logical screen, more than 1000 frames
+and an unknown block kind are refused, because the decoder allocates per
+frame and the logical screen alone says nothing about them. The `Content-Type` is checked from the response head
 (`image/png`, `jpeg`, `gif`, `webp`, or the generic `application/octet-stream`
 or none, where the bytes decide); `image/svg+xml` and everything else is
 refused before the body is read.
@@ -1793,7 +1796,8 @@ never sent before the roster (the hook only runs while connected).
   one link (and equal to the OOB url if there is one); https only unless
   the plaintext option is on, also across redirects (three at most); a
   size cap, a deadline and a pixel cap; magic bytes and header size checked
-  before the image reaches the decoder; no URL or body in the logs.  A
+  before the image reaches the decoder (GIF frames inside the screen, at
+  most 1000); no URL or body in the logs.  A
   response head with a NUL byte is refused and an interim `1xx` head never
   survives into the next parse (no per-feed leak).
 - SCRAM (7.22): server nonce must extend the client nonce; iteration

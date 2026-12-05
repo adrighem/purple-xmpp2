@@ -194,7 +194,46 @@ make_gif(guint w, guint h)
 	b[7] = w >> 8;
 	b[8] = h;
 	b[9] = h >> 8;
+	b[13] = 0x3b;  /* trailer: no frames */
 	g_byte_array_append(a, b, sizeof(b));
+	return a;
+}
+
+/* A GIF with a 2 color global table and @a n frames at (l,t) of size iw x ih,
+ * each with one sub-block of data, and a comment extension in front */
+static GByteArray *
+make_gif_frames(guint w, guint h, guint n, guint l, guint t, guint iw, guint ih)
+{
+	GByteArray *a = g_byte_array_new();
+	guchar hdr[13] = { 'G', 'I', 'F', '8', '9', 'a' };
+	static const guchar ext[] = { 0x21, 0xfe, 0x02, 'h', 'i', 0x00 };
+	static const guchar table[6] = { 0, 0, 0, 255, 255, 255 };
+	guint i;
+
+	hdr[6] = w;
+	hdr[7] = w >> 8;
+	hdr[8] = h;
+	hdr[9] = h >> 8;
+	hdr[10] = 0x80;  /* global table of 2 entries */
+	g_byte_array_append(a, hdr, sizeof(hdr));
+	g_byte_array_append(a, table, sizeof(table));
+	g_byte_array_append(a, ext, sizeof(ext));
+	for (i = 0; i < n; i++) {
+		guchar d[10] = { 0x2c };
+		static const guchar data[] = { 2, 1, 0x4c, 0x00 };  /* code size, one sub-block */
+
+		d[1] = l;
+		d[2] = l >> 8;
+		d[3] = t;
+		d[4] = t >> 8;
+		d[5] = iw;
+		d[6] = iw >> 8;
+		d[7] = ih;
+		d[8] = ih >> 8;
+		g_byte_array_append(a, d, sizeof(d));
+		g_byte_array_append(a, data, sizeof(data));
+	}
+	g_byte_array_append(a, (const guchar *)"\x3b", 1);
 	return a;
 }
 
@@ -298,6 +337,40 @@ test_sniff_not_images(void)
 		g_assert_cmpint(x2_img_sniff((const guchar *)junk[i], strlen(junk[i]),
 		                             NULL, NULL), ==, X2_IMG_NONE);
 	g_assert_cmpint(x2_img_sniff(NULL, 10, NULL, NULL), ==, X2_IMG_NONE);
+}
+
+/* GIF frames must lie inside the logical screen and be few; the decoder
+ * allocates per frame, so a small file must not claim a huge canvas of frames */
+static void
+test_sniff_gif_frames(void)
+{
+	GByteArray *a;
+
+	a = make_gif_frames(100, 80, 3, 0, 0, 100, 80);
+	expect(a, X2_IMG_GIF, 100, 80);
+	a = make_gif_frames(100, 80, 1, 90, 70, 10, 10);  /* exactly inside */
+	expect(a, X2_IMG_GIF, 100, 80);
+	a = make_gif_frames(100, 80, 1, 0, 0, 101, 80);
+	expect(a, X2_IMG_NONE, 0, 0);
+	a = make_gif_frames(100, 80, 1, 0, 0, 100, 81);
+	expect(a, X2_IMG_NONE, 0, 0);
+	a = make_gif_frames(100, 80, 1, 91, 0, 10, 10);
+	expect(a, X2_IMG_NONE, 0, 0);
+	a = make_gif_frames(100, 80, 1, 0, 65535, 1, 1);
+	expect(a, X2_IMG_NONE, 0, 0);
+	a = make_gif_frames(100, 80, 1000, 0, 0, 1, 1);
+	expect(a, X2_IMG_GIF, 100, 80);
+	a = make_gif_frames(100, 80, 1001, 0, 0, 1, 1);
+	expect(a, X2_IMG_NONE, 0, 0);
+	/* an unknown block */
+	a = make_gif_frames(100, 80, 1, 0, 0, 1, 1);
+	a->data[13 + 6] = 0x99;  /* the comment extension's introducer */
+	expect(a, X2_IMG_NONE, 0, 0);
+	/* cut inside a frame: not judged here, the decoder fails on it */
+	a = make_gif_frames(100, 80, 1, 0, 0, 1, 1);
+	g_assert_cmpint(x2_img_sniff(a->data, a->len - 3, NULL, NULL), ==,
+	                X2_IMG_GIF);
+	g_byte_array_free(a, TRUE);
 }
 
 static void
@@ -452,6 +525,7 @@ main(int argc, char **argv)
 	g_test_add_func("/inline_img/type", test_type_acceptable);
 	g_test_add_func("/inline_img/sniff/formats", test_sniff_formats);
 	g_test_add_func("/inline_img/sniff/not-images", test_sniff_not_images);
+	g_test_add_func("/inline_img/sniff/gif-frames", test_sniff_gif_frames);
 	g_test_add_func("/inline_img/sniff/truncated", test_sniff_truncated);
 	g_test_add_func("/inline_img/sniff/bomb", test_sniff_bomb);
 	g_test_add_func("/inline_img/sniff/jpeg-markers", test_sniff_jpeg_markers);

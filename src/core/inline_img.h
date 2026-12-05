@@ -28,6 +28,9 @@
 /** Largest picture we hand to the image decoder, in pixels (decompression bombs). */
 #define X2_IMG_MAX_PIXELS (24u * 1000u * 1000u)
 
+/** Most frames of a GIF we accept. */
+#define X2_IMG_GIF_MAX_FRAMES 1000
+
 /** Largest side of a picture, in pixels. */
 #define X2_IMG_MAX_SIDE 16384u
 
@@ -77,6 +80,9 @@ gboolean x2_img_type_acceptable(const char *content_type);
  * @return The format, or X2_IMG_NONE if it is none of PNG, JPEG, GIF or
  *         WebP, if the header is truncated or inconsistent, or if the
  *         picture is larger than ::X2_IMG_MAX_PIXELS or ::X2_IMG_MAX_SIDE.
+ *         A GIF is also refused when a frame lies outside its logical
+ *         screen, when it has more than ::X2_IMG_GIF_MAX_FRAMES frames or an
+ *         unknown block.
  */
 X2ImgType x2_img_sniff(const guchar *data, gsize len, guint *w, guint *h);
 

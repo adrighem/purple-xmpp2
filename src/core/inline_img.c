@@ -152,6 +152,74 @@ png_size(const guchar *d, gsize len, guint *w, guint *h)
 	return TRUE;
 }
 
+/* Skips the data sub-blocks at @a pos (size byte, data, ... 0); the offset
+ * after the terminator, or 0 if the data ends first */
+static gsize
+gif_skip_subblocks(const guchar *d, gsize len, gsize pos)
+{
+	while (pos < len) {
+		guchar n = d[pos++];
+
+		if (n == 0)
+			return pos;
+		pos += n;
+	}
+	return 0;
+}
+
+/*
+ * Walks the blocks after the logical screen: every image descriptor must lie
+ * inside the screen (the decoder allocates per frame), there are at most
+ * X2_IMG_GIF_MAX_FRAMES of them, and every block is a known kind.  A file
+ * that ends before its trailer is not refused here: the decoder fails on it,
+ * and a header-only prefix has no frame to judge.
+ */
+static gboolean
+gif_frames_ok(const guchar *d, gsize len, guint w, guint h)
+{
+	gsize pos = 13;
+	guint frames = 0;
+
+	if (d[10] & 0x80) {
+		pos += 3u << ((d[10] & 7) + 1);  /* global color table */
+	}
+	while (pos < len) {
+		guchar b = d[pos++];
+
+		if (b == 0x3b)  /* trailer */
+			return TRUE;
+		if (b == 0x21) {  /* extension: label, sub-blocks */
+			if (pos >= len)
+				return TRUE;
+			pos = gif_skip_subblocks(d, len, pos + 1);
+		} else if (b == 0x2c) {  /* image descriptor */
+			guint l, t, iw, ih;
+
+			if (pos + 9 > len)
+				return TRUE;
+			l = le16(d + pos);
+			t = le16(d + pos + 2);
+			iw = le16(d + pos + 4);
+			ih = le16(d + pos + 6);
+			if (++frames > X2_IMG_GIF_MAX_FRAMES ||
+			    (guint64)l + iw > w || (guint64)t + ih > h)
+				return FALSE;
+			pos += 9;
+			if (d[pos - 1] & 0x80)  /* local color table */
+				pos += 3u << ((d[pos - 1] & 7) + 1);
+			pos++;  /* LZW minimum code size */
+			if (pos >= len)
+				return TRUE;
+			pos = gif_skip_subblocks(d, len, pos);
+		} else {
+			return FALSE;
+		}
+		if (pos == 0)
+			return TRUE;  /* data ends inside a block */
+	}
+	return TRUE;
+}
+
 static gboolean
 gif_size(const guchar *d, gsize len, guint *w, guint *h)
 {
@@ -159,6 +227,8 @@ gif_size(const guchar *d, gsize len, guint *w, guint *h)
 		return FALSE;
 	*w = le16(d + 6);
 	*h = le16(d + 8);
+	if (len >= 13 && !gif_frames_ok(d, len, *w, *h))
+		return FALSE;
 	return TRUE;
 }
 
