@@ -109,3 +109,15 @@ URL="$(sed -n 's/^PEER-URL //p' <<<"$OUT")"
 SHA_REMOTE="$(run_peer bob --do "sha256 $URL" | sed -n 's/^PEER-SHA256 //p')"
 [[ "$SHA_LOCAL" == "$SHA_REMOTE" ]] || fail "upload sha256 mismatch"
 pass "peer upload and download round trip ($URL)"
+
+# 7. Saved chats of the buddy list: add, change, expect, remove (no server
+# needed, works with both prpls).
+run_harness alice <<SCRIPT
+chat-add selfchat@conference.localhost Nick alias=Self password=pw autojoin=1 group=Selftest
+expect-chat selfchat@conference.localhost alias=Self nick=Nick password=pw autojoin=1 synced=0 group=Selftest timeout=2
+chat-set selfchat@conference.localhost alias=Other autojoin=0 nick=N2
+expect-chat selfchat@conference.localhost alias=Other nick=N2 password=pw autojoin=0 timeout=2
+chat-remove selfchat@conference.localhost
+expect-chat selfchat@conference.localhost exists=0 timeout=2
+SCRIPT
+pass "chat-add, chat-set, expect-chat, chat-remove"

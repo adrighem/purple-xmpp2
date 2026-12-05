@@ -24,7 +24,7 @@ modules_enabled = without({
 	"roster", "saslauth", "tls", "dialback", "disco", "carbons", "pep",
 	"private", "blocklist", "vcard4", "vcard_legacy", "version", "uptime",
 	"time", "ping", "register", "mam", "offline", "smacks", "csi_simple",
-	"http", "admin_adhoc", "admin_shell",
+	"http", "admin_adhoc", "admin_shell", "bookmarks",
 })
 
 -- Belt and braces: never load carbons when the profile disables it.

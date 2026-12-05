@@ -51,6 +51,9 @@ set(XMPP2_SOURCES
     src/chat.c
     src/data.c
     src/disco.c
+    src/ext/bookmarks.c
+    src/ext/bookmarks_blist.c
+    src/ext/bookmarks_net.c
     src/ext/carbons.c
     src/ext/correct.c
     src/ext/correct_cmd.c
@@ -69,6 +72,7 @@ set(XMPP2_SOURCES
     src/ext/upload_xfer.c
     src/ext/peerutil.c
     src/ext/receipts.c
+    src/ext/selfping.c
     src/ibb.c
     src/iq.c
     src/jabber.c
@@ -99,6 +103,7 @@ if(XMPP2_WERROR)
 endif()
 
 add_library(x2core STATIC
+    src/core/bookmarks.c
     src/core/carbon_parse.c
     src/core/corrlog.c
     src/core/dedup.c
@@ -108,6 +113,7 @@ add_library(x2core STATIC
     src/core/receipt_parse.c
     src/core/replace_parse.c
     src/core/migrate_map.c
+    src/core/selfping.c
     src/core/sid.c
     src/core/smresume.c
     src/core/smstate.c

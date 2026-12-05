@@ -44,6 +44,10 @@ default HTTP port + 1).
   `drop` (shutdown() the c2s socket without a stream close, like a network
   drop), `raw|raw-refused` (send XML through the prpl's `send_raw`, the XML
   console path),
+  `chat-add ROOM [NICK] [alias= password= autojoin= group=]`, `chat-set`,
+  `chat-remove`, `expect-chat ROOM [exists= alias= nick= password= autojoin=
+  synced= group= timeout=]` (saved chats of the buddy list, with Pidgin's
+  `gtk-autojoin` flag),
   `action TEXT` (run a prpl action by label), `plugin-action ID TEXT` (run the
   action of a standard plugin, as Tools > Plugin Actions does), `answer N`/`no-request`
   (`purple_request_action()` has a recording UI: the script presses a
@@ -102,6 +106,18 @@ default HTTP port + 1).
   `test_mam_muc_bulk.sh` and `test_mam_muc_legacy.sh` (profile `nomam`)
   cover room history (PLAN M4); the state file's `[archive <room>]`
   section holds the room cursor.
+- `test_selfping.sh` (PLAN M14.1, needs `XMPP2_TEST_HOOKS` for the idle
+  interval `XMPP2_TEST_SELFPING_SECS`): quiet room pinged and still joined,
+  traffic suppresses the ping, a silently dropped occupant (removed with
+  `prosodyctl shell`) is rejoined with one notice and the gap comes back
+  through MAM, a left room is not pinged.
+- `test_bookmarks.sh` and `test_bookmarks_legacy.sh` (PLAN M14.2): the peer
+  is the same account on another device (`alice/phone`, raw PEP publish and
+  retract) and checks what the server holds; the harness checks the saved
+  chats (`chat-add|chat-set|chat-remove|expect-chat`, see below). The server
+  loads `mod_bookmarks` (XEP-0402 with `urn:xmpp:bookmarks:1#compat`); the
+  legacy test runs with `XMPP2_SERVER_PROFILE=pep,bookmarks` (private XML
+  storage only).
 - `test_ticks.sh` (PLAN M13) runs a real Pidgin under xvfb-run with
   `pidgin-xmpp2-ticks.so` (`TICKS_SO`) and an alice account in a scratch
   profile; the plugin's test hook (`XMPP2_TICKS_TEST_PEER`, needs

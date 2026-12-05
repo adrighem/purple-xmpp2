@@ -33,6 +33,8 @@ extern const X2Ext x2_ext_receipts;
 extern const X2Ext x2_ext_receipts_answer;
 extern const X2Ext x2_ext_markers;
 extern const X2Ext x2_ext_migrate;
+extern const X2Ext x2_ext_selfping;
+extern const X2Ext x2_ext_bookmarks;
 /* ... one line per module */
 
 static const X2Ext *const x2_exts[] = {
@@ -44,6 +46,8 @@ static const X2Ext *const x2_exts[] = {
 	&x2_ext_receipts,
 	&x2_ext_markers,
 	&x2_ext_migrate,
+	&x2_ext_selfping,
+	&x2_ext_bookmarks,
 	/* ... */
 	NULL
 };
