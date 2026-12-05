@@ -26,6 +26,7 @@ the server archive and shows it in the right conversation, in order, once.
 | Message carbons | XEP-0280 | Messages you send or receive on other devices show up here |
 | Stream management | XEP-0198 | Batched acks, no blind resend of unacked messages. Since v0.2: after a network drop the session is resumed silently (the account stays online, rooms stay joined, unacked messages are resent or reported); if the server cannot resume, unacked messages are reported and the normal reconnect with archive catch-up follows |
 | HTTP file upload | XEP-0363 | Used for sending files; falls back to SI file transfer when the server has no upload service |
+| Inline images | XEP-0066, XEP-0363 | New in v0.3: a message that is one image link (usually an upload) shows the picture below the link; see [Inline images](#inline-images) |
 | Delivery receipts | XEP-0184 | Sent and received; optional notice line, signal `xmpp2-receipt` |
 | Chat markers | XEP-0333 | 1:1 chats: `displayed` is sent when you focus the conversation; signal `xmpp2-marker` |
 | Message correction | XEP-0308 | Corrections show as a new "corrected:" line; `/correct TEXT` fixes your last message |
@@ -52,6 +53,25 @@ login, with a notice in the conversation.
 Your server must support MAM (Prosody `mod_mam`, ejabberd `mod_mam`, and so on).
 Without it the plugin behaves like the built-in one.
 
+### Inline images
+
+A message whose text is exactly one link to a picture (`.png`, `.jpg`, `.gif`
+or `.webp`, `https`), as sent by clients after a file upload, shows the picture
+in the conversation, below the message. The link is shown at once as always; the
+picture is added when it has been downloaded, so a slow image server never
+delays messages. It is not written to the log (the link is).
+
+Fetching a picture tells the server that hosts it your IP address, like
+clicking the link. So by default it only happens for contacts in your buddy
+list and for your own messages (also from your other devices); for rooms turn
+on **Show images from links inline (rooms)**. Other links, links inside a
+sentence and other file types stay plain links. Only PNG, JPEG, GIF and WebP
+are accepted, checked by content, up to the size limit and at most 24 megapixels;
+`https` only (plain `http` needs **Allow unencrypted file upload**), at most
+three redirects, never to `http`. After a catch-up of many messages only the
+newest ten pictures are fetched. Encrypted media (`aesgcm://`) is not touched.
+Needs a server certificate libpurple trusts, as for uploads.
+
 ### Account options
 
 Beyond the usual XMPP options (connection security, port, connect server, file
@@ -64,6 +84,9 @@ transfer proxies, custom smileys), the Advanced tab has:
 | Show delivery and read notices | off | Prints "Message delivered." style lines in the conversation |
 | Allow unencrypted file upload | off | `allow_plain_http_upload`; permits `http://` upload slots |
 | Resume the session after a network drop | on | `sm_resume`; XEP-0198 resumption as a silent reconnect |
+| Show images from links inline (contacts) | on | `inline_images`; roster contacts and your own messages |
+| Show images from links inline (rooms) | off | `inline_images_rooms`; room occupants |
+| Largest inline image (KiB) | 5120 | `inline_images_max_kib`; 16 to 32768 |
 
 ### Limitations
 

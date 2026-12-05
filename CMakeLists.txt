@@ -55,6 +55,8 @@ set(XMPP2_SOURCES
     src/ext/correct.c
     src/ext/correct_cmd.c
     src/ext/ext.c
+    src/ext/httpget.c
+    src/ext/inlineimg.c
     src/ext/mam.c
     src/ext/mam_sync.c
     src/ext/markers.c
@@ -103,6 +105,9 @@ add_library(x2core STATIC
     src/core/corrlog.c
     src/core/dedup.c
     src/core/forward.c
+    src/core/http_get.c
+    src/core/http_rx.c
+    src/core/inline_img.c
     src/core/jid.c
     src/core/mam_proto.c
     src/core/receipt_parse.c

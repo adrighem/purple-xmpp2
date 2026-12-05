@@ -155,6 +155,8 @@ src/
     correct.c           XEP-0308 inbound check, marker, outbound hook
     correct_cmd.c       /correct command
     upload.c            XEP-0363 (PurpleXfer glue)
+    inlineimg.c         inline images from shared links (policy, queue, show)
+    httpget.c           bounded HTTP GET over libpurple TLS (used by inlineimg)
     migrate.c           clone prpl-jabber accounts
   core/                 NEW  pure logic: glib + xmlnode.h only, no purple core,
                              no connection, no UI. Unit tested.
@@ -170,6 +172,9 @@ src/
     replace_parse.c     correction element parse/build, sender identity, marker
     corrlog.c           bounded (conversation, id) -> author log, last sent id
     upload_proto.c      slot request/response, HTTP PUT request, status line
+    http_get.c          GET request, response head, chunked body, redirects
+    http_rx.c           receiver of one GET response (status, caps, end)
+    inline_img.c        image link classifier, magic-byte and size sniffing
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
   tickmap.c             pure logic: tick states, glyphs, bounded LRU id map
   tickbuf.c             GtkTextBuffer only: marks, glyph insert, delete-range
@@ -340,6 +345,9 @@ Order of the inbound chain (registry order matters and is fixed):
 4. `correction`, `upload`, `receipts`, `markers` (table order): rewrite
    corrections, consume pure control messages (`<received/>`,
    `<displayed/>` without body).
+   Then `inlineimg` (last in the table, 7.10): never changes or consumes the
+   message; it only starts a background fetch for a message that all modules
+   before it let through, so the text is delivered as before.
 5. Deliver: `msgctx` calls the upstream handlers in `message.c` with the
    context. `dir=OUT` writes into the IM conversation for `peer` with
    `PURPLE_MESSAGE_SEND | PURPLE_MESSAGE_REMOTE_SEND`; `dir=IN` keeps the
@@ -951,6 +959,100 @@ the view was rebuilt; a contact that answers without the request caps
 a test hook (`XMPP2_TEST_HOOKS`, `XMPP2_TICKS_TEST_PEER`) sends a line and
 logs the view's text after each update.
 
+### 7.10 Inline images from shared links (XEP-0066, XEP-0363)
+
+Implemented in `core/inline_img.c` (which messages are an image link, magic
+bytes, pixel size), `core/http_get.c` (request, response head, chunked body,
+redirect rules) and `core/http_rx.c` (the receiver that decides about status,
+redirects, type, caps and the end of a response); all pure and unit tested,
+the receiver with responses fed in odd pieces, `ext/httpget.c` (the GET
+client: sockets and timer around the receiver) and `ext/inlineimg.c` (policy,
+queue, display, account options).
+
+What counts: the trimmed body is exactly one link, without any other text
+or white space, and if the message carries a `jabber:x:oob` `<url/>` it is
+equal to the body (a message that shows one link and fetches another is not
+shown as a picture); a message with an empty body and only an OOB URL also
+counts, because `message.c` shows it as a link. The link must be `https`
+(`http` only with the existing account option `allow_plain_http_upload`),
+printable ASCII, at most 2048 bytes, and its path must end in `.png`,
+`.jpg`, `.jpeg`, `.gif` or `.webp`: arbitrary links are never probed, which
+also keeps link-preview style tracking out. `aesgcm://` (OMEMO media) is not
+`https` and is left to lurch. Messages of type `error` and `headline` are
+skipped.
+
+Whose links (privacy: a fetch tells the image server our address, and the
+account proxy applies as for every other connection): option
+`inline_images` (default on) covers 1:1 messages from contacts in the buddy
+list, and our own messages from other devices (carbons, archive) and from
+this device (the outbound hook, so an uploaded file and a pasted link show
+too); option `inline_images_rooms` (default off) covers room occupants and
+private messages inside a joined room. Our own message reflected by a room
+is ours and follows the first option. Anybody else (a stranger, a contact not
+in the roster) never causes a fetch.
+
+Ordering, and why the text is not held back: the message is delivered as
+text through the normal path at once, and the picture is appended as a
+separate line when the fetch is done (`PURPLE_MESSAGE_IMAGES |
+PURPLE_MESSAGE_NO_LOG`, with `RECV`, or `SEND` (plus `REMOTE_SEND` for another
+device) in the same conversation, `DELAYED` when the message was; the
+timestamp is the message's). The alternative, `X2_DEFERRED` until the image
+is there, would let a slow or dead image host delay the text, receipts,
+markers, dedup bookkeeping and the MAM cursor, and would have to survive the
+stream closing while a message sits in a queue; a follow-up line costs only
+a picture that may arrive after later messages. The link text stays in the
+log, the picture is not logged (`NO_LOG`) so the text log gets no empty
+lines and no image files; the conversation is looked up again when the
+picture arrives and a conversation the user closed meanwhile is not
+reopened.
+
+The image goes through `purple_imgstore_add_with_id()` and `<IMG ID="n">`
+(Pidgin 2 renders it, scaled to the window), unreferenced right after the
+write. Before libpurple's decoder sees the bytes, `x2_img_sniff()` checks the
+magic bytes (PNG, JPEG, GIF, WebP) and reads the pixel size from the header
+(JPEG: the first SOF marker; WebP: VP8, VP8L and VP8X), and refuses a picture
+over 24 million pixels or 16384 pixels on a side, so a small file cannot
+inflate into gigabytes. The `Content-Type` is checked from the response head
+(`image/png`, `jpeg`, `gif`, `webp`, or the generic `application/octet-stream`
+or none, where the bytes decide); `image/svg+xml` and everything else is
+refused before the body is read.
+
+The GET client (`ext/httpget.c`, one object per request, non-blocking via
+`purple_input_add()`): `https` through `purple_ssl_connect()`, so
+libpurple's certificate verification and prompts apply (the same as for
+uploads; an untrusted certificate makes libpurple ask the user), `http` only
+when allowed. It sends `Accept-Encoding: identity` and refuses a response that
+is encoded anyway, refuses a repeated or malformed `Content-Length`,
+`Content-Length` together with chunked, and any `Transfer-Encoding` other than
+`chunked`; it follows at most three redirects (`301`, `302`, `303`, `307`,
+`308`; `Location` absolute or an absolute path) and never one to `http` unless
+plain http is allowed, so a redirect cannot downgrade; it stops at a status
+other than 200, a type it does not want and a `Content-Length` over the cap
+before reading the body, caps the body while it streams (also without a
+length and with chunked encoding), and has a 30 second deadline for the whole
+request. The cap is account option `inline_images_max_kib` (default 5120,
+clamped to 16 KiB .. 32 MiB). No URL, header or body is logged.
+
+Queue: at most two fetches run at once and eight wait; when a ninth arrives
+the oldest waiting one is dropped. A MAM catch-up of a hundred links therefore
+fetches the newest ten and shows text for the rest. `stream_closing` cancels
+the running fetches and drops the queue, while the account still exists.
+
+Registry: `inlineimg` is last in the table (it needs to see only messages
+that are delivered), with `account_options`, `stream_new`, `stream_closing`,
+`stream_free`, `inbound` and `outbound`. It advertises no feature.
+
+Known limits: a picture a link points to is fetched once per message (no
+cache); no animation control or size hint (Pidgin scales large images);
+extension-less links and other media (video, audio, PDF) stay plain links;
+a link inside a sentence, or two links, stay plain; the picture is not in
+the log and not shown again when history is reopened; a self-hosted image
+server on the local network is fetched like any other (the link came from a
+contact in your roster, or from you). Tests: `unit-inline_img`,
+`unit-http_get`, `integration-inline_images` (Prosody `http_file_share` over
+https: contact, stranger, fake image, size cap, own message from another
+device, MAM catch-up with the queue, rooms, sign-off with fetches running).
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -974,6 +1076,12 @@ logs the view's text after each update.
 - Receipts only to roster contacts with subscription, never for MAM/carbons.
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.
+- Inline images (7.10): fetch only for contacts in the roster and our own
+  messages (rooms by option, default off); the body must be exactly the
+  one link (and equal to the OOB url if there is one); https only unless
+  the plaintext option is on, also across redirects (three at most); a
+  size cap, a deadline and a pixel cap; magic bytes and header size checked
+  before the image reaches the decoder; no URL or body in the logs.
 
 ## 9. Persistent state
 

@@ -16,6 +16,7 @@ or `have` (inherited, kept).
 | HTTP file upload | 0363 | no | yes | done (https by default; v0.2.0 streams from disk with progress) |
 | Delivery receipts | 0184 | no | yes | done (v0.1.0: protocol, signal, optional notice; v0.2.0: optional `pidgin-xmpp2-ticks` UI) |
 | Chat markers | 0333 | no | yes | done (v0.1.0: 1:1, displayed on focus; v0.2.0: ✓✓ in `pidgin-xmpp2-ticks`) |
+| Inline images from shared links | 0066, 0363 | no | yes (preview) | done (v0.3: https only, size cap, contacts by default, rooms opt-in) |
 | Last message correction | 0308 | no | yes | done (v0.1.0: receive as "corrected:" line, `/correct`) |
 | Displayed sync across devices | 0490 | no | yes | later |
 | Message retraction | 0424 | no | yes | later |
