@@ -29,19 +29,52 @@ parse_uint(const char *s, gsize *out)
 	return TRUE;
 }
 
-/* Marks [start, end) of @a len code points; FALSE if the range is invalid */
-static gboolean
-mark_range(guint8 *marks, gsize len, const char *s_attr, const char *e_attr)
+/*
+ * The code points covered so far.  @a skip[i] leads to the first unmarked
+ * point at or after i (path halving), so marking a range touches only
+ * points not yet marked: any number of overlapping ranges costs a total of
+ * O(len) plus O(ranges), not O(len) each.
+ */
+typedef struct {
+	guint8 *marks;
+	gsize *skip;     /* len + 1 entries */
+	gsize len;
+} Marks;
+
+static gsize
+first_unmarked(Marks *m, gsize i)
 {
-	gsize start = 0, end = len;
+	while (m->skip[i] != i) {
+		m->skip[i] = m->skip[m->skip[i]];
+		i = m->skip[i];
+	}
+	return i;
+}
+
+static void
+marks_set(Marks *m, gsize start, gsize end)
+{
+	gsize i = first_unmarked(m, start);
+
+	for (; i < end; i = first_unmarked(m, i)) {
+		m->marks[i] = 1;
+		m->skip[i] = i + 1;
+	}
+}
+
+/* Marks [start, end) of the body; FALSE if the range is invalid */
+static gboolean
+mark_range(Marks *m, const char *s_attr, const char *e_attr)
+{
+	gsize start = 0, end = m->len;
 
 	if (s_attr != NULL && !parse_uint(s_attr, &start))
 		return FALSE;
 	if (e_attr != NULL && !parse_uint(e_attr, &end))
 		return FALSE;
-	if (start > end || end > len)
+	if (start > end || end > m->len)
 		return FALSE;
-	memset(marks + start, 1, end - start);
+	marks_set(m, start, end);
 	return TRUE;
 }
 
@@ -56,7 +89,7 @@ is_fallback_for(const xmlnode *n, const char *for_ns)
 
 /* Marks what one <fallback/> element covers; TRUE if it marked anything */
 static gboolean
-mark_element(xmlnode *fb, guint8 *marks, gsize len)
+mark_element(xmlnode *fb, Marks *m)
 {
 	xmlnode *b;
 	gboolean any = FALSE, has_body = FALSE;
@@ -68,18 +101,18 @@ mark_element(xmlnode *fb, guint8 *marks, gsize len)
 
 		has_body = TRUE;
 		if (s == NULL && e == NULL) {
-			memset(marks, 1, len);
+			marks_set(m, 0, m->len);
 			any = TRUE;
-		} else if (mark_range(marks, len, s, e)) {
+		} else if (mark_range(m, s, e)) {
 			any = TRUE;
 		}
 	}
 	if (!has_body && xmlnode_get_child(fb, "subject") == NULL) {
 		/* no children: applies to every body and subject */
-		memset(marks, 1, len);
+		marks_set(m, 0, m->len);
 		any = TRUE;
 	}
-	return any && len > 0;
+	return any && m->len > 0;
 }
 
 char *
@@ -132,7 +165,7 @@ x2_fallback_strip(xmlnode *message, const char *for_ns, char **removed)
 {
 	xmlnode *body, *c;
 	char *text;
-	guint8 *marks;
+	Marks m;
 	GString *kept, *cut;
 	const char *p;
 	gsize len, i;
@@ -149,12 +182,17 @@ x2_fallback_strip(xmlnode *message, const char *for_ns, char **removed)
 	}
 
 	len = (gsize)g_utf8_strlen(text, -1);
-	marks = g_malloc0(len);
+	m.len = len;
+	m.marks = g_malloc0(len);
+	m.skip = g_new(gsize, len + 1);
+	for (i = 0; i <= len; i++)
+		m.skip[i] = i;
 	for (c = message->child; c != NULL; c = c->next)
-		if (is_fallback_for(c, for_ns) && mark_element(c, marks, len))
+		if (is_fallback_for(c, for_ns) && mark_element(c, &m))
 			any = TRUE;
 	if (!any) {
-		g_free(marks);
+		g_free(m.marks);
+		g_free(m.skip);
 		g_free(text);
 		return FALSE;
 	}
@@ -162,7 +200,7 @@ x2_fallback_strip(xmlnode *message, const char *for_ns, char **removed)
 	kept = g_string_new(NULL);
 	cut = g_string_new(NULL);
 	for (p = text, i = 0; i < len; i++, p = g_utf8_next_char(p))
-		g_string_append_len(marks[i] ? cut : kept, p,
+		g_string_append_len(m.marks[i] ? cut : kept, p,
 		                    g_utf8_next_char(p) - p);
 
 	x2_fallback_set_body(message, kept->str);
@@ -172,7 +210,8 @@ x2_fallback_strip(xmlnode *message, const char *for_ns, char **removed)
 	else
 		g_string_free(cut, TRUE);
 	g_string_free(kept, TRUE);
-	g_free(marks);
+	g_free(m.marks);
+	g_free(m.skip);
 	g_free(text);
 	return TRUE;
 }

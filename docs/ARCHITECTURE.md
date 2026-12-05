@@ -1158,8 +1158,12 @@ XHTML-IM alternative is dropped, since it would be shown instead of the
 plain text and still contain the fallback. `<subject/>` ranges are ignored
 (the subject is the room topic). The removed text is returned so a reply
 can still quote it; `x2_fallback_set_body()` replaces the body text the same
-way. Unit tests: `tests/unit/test_fallback.c` (UTF-8,
-combining marks, overlaps, invalid ranges and numbers).
+way. Marking is linear in the body: a code point is marked once (a skip
+table leads to the next unmarked one), so any number of overlapping ranges
+costs O(body + ranges) and not their product (200,000 ranges over a 400,000
+character body took a second of `memset`). Unit tests:
+`tests/unit/test_fallback.c` (UTF-8, combining marks, overlaps, invalid
+ranges and numbers, a timed hostile stanza).
 
 ### 7.13 Message reactions (XEP-0444)
 

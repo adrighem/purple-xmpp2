@@ -119,6 +119,43 @@ test_multiple_and_overlapping_ranges(void)
 	      TRUE, "234589", "0167");
 }
 
+/* Marking is linear in the body, not in ranges times body: a stanza of many
+ * overlapping ranges over a long body must not cost gigabytes of memset */
+static void
+test_many_overlapping_ranges_linear(void)
+{
+	enum { BODY = 400000, RANGES = 200000 };
+	GString *xml = g_string_new("<message xmlns='jabber:client' type='chat'>"
+	                            "<body>");
+	xmlnode *m;
+	GTimer *t = g_timer_new();
+	char *removed = NULL, *body;
+	guint i;
+
+	for (i = 0; i < BODY; i++)
+		g_string_append_c(xml, 'a' + (char)(i % 26));
+	g_string_append(xml, "</body><fallback xmlns='urn:xmpp:fallback:0' "
+	                     "for='" REPLY "'>");
+	for (i = 0; i < RANGES; i++)
+		/* all but the last code point, from ever later starts */
+		g_string_append_printf(xml, "<body start='%u' end='%u'/>",
+		                       i % 7, BODY - 1);
+	g_string_append(xml, "</fallback></message>");
+	m = parse(xml->str);
+	g_timer_start(t);
+	g_assert_true(x2_fallback_strip(m, REPLY, &removed));
+	g_assert_cmpfloat(g_timer_elapsed(t, NULL), <, 0.25);
+	body = body_of(m);
+	/* every seventh range starts at 0: all but the last code point went */
+	g_assert_cmpuint(strlen(body), ==, 1);
+	g_assert_cmpuint(strlen(removed), ==, BODY - 1);
+	g_free(body);
+	g_free(removed);
+	g_timer_destroy(t);
+	xmlnode_free(m);
+	g_string_free(xml, TRUE);
+}
+
 static void
 test_invalid_ranges_ignored(void)
 {
@@ -227,6 +264,8 @@ main(int argc, char **argv)
 	g_test_add_func("/fallback/utf8", test_utf8_code_points);
 	g_test_add_func("/fallback/combining", test_combining_marks_count_separately);
 	g_test_add_func("/fallback/multiple", test_multiple_and_overlapping_ranges);
+	g_test_add_func("/fallback/many-overlapping",
+	                test_many_overlapping_ranges_linear);
 	g_test_add_func("/fallback/invalid", test_invalid_ranges_ignored);
 	g_test_add_func("/fallback/invalid-and-valid",
 	                test_invalid_range_does_not_block_valid_one);
