@@ -84,6 +84,27 @@ if(XMPP2_IDN)
     target_link_libraries(test-correct PRIVATE PkgConfig::LIBIDN)
 endif()
 
+# The message reference module (reactions, retraction, replies) next to the
+# correction module whose log it shares, with stubbed delivery and notices.
+x2_unit_test(msgref
+    ${PROJECT_SOURCE_DIR}/src/ext/msgref.c
+    ${PROJECT_SOURCE_DIR}/src/ext/msgref_text.c
+    ${PROJECT_SOURCE_DIR}/src/ext/correct.c
+    ${PROJECT_SOURCE_DIR}/src/ext/ext.c
+    ${PROJECT_SOURCE_DIR}/src/ext/msgctx.c
+    ${PROJECT_SOURCE_DIR}/src/jutil.c)
+target_include_directories(test-msgref PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_compile_definitions(test-msgref PRIVATE
+    PURPLE_PLUGINS X2_EXT_TEST_TABLE=x2_test_exts)
+target_compile_options(test-msgref PRIVATE -Wno-unused-parameter)
+target_link_libraries(test-msgref PRIVATE PkgConfig::LIBXML)
+if(XMPP2_IDN)
+    target_compile_definitions(test-msgref PRIVATE USE_IDN)
+    target_link_libraries(test-msgref PRIVATE PkgConfig::LIBIDN)
+endif()
+
+x2_unit_test(msgref_parse)
+
 # pidgin-xmpp2-ticks logic, built only with the Pidgin plugin. tickbuf runs
 # on a plain GtkTextBuffer and needs no display.
 if(TARGET x2ticks)

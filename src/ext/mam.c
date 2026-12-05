@@ -311,29 +311,38 @@ mam_inbound(JabberStream *js, X2Msg *m)
 	return X2_PASS;
 }
 
-/* Our own sends: a later catch-up must not show them twice. */
-static void
-mam_outbound(JabberStream *js, xmlnode *message, X2Out *o)
+void
+x2_mam_note_sent(JabberStream *js, const char *peer, const char *id)
 {
 	X2MamState *st = x2_mam_state(js);
-	const char *to = xmlnode_get_attrib(message, "to");
-	char *peer, *key;
+	char *key;
 
-	if (st == NULL || o->groupchat || !o->has_body || o->id == NULL ||
-	    to == NULL)
+	if (st == NULL || peer == NULL || id == NULL)
 		return;
-
-	/* The same conversation key as the archived copy gets on the way in
-	 * (full JID for a private message to a room occupant) */
-	peer = x2_msg_peer_of(js, to, xmlnode_get_attrib(message, "type"),
-	                      message);
-	key = x2_dedup_make_key(NULL, NULL, TRUE, peer, o->id);
+	key = x2_dedup_make_key(NULL, NULL, TRUE, peer, id);
 	if (key != NULL) {
 		x2_dedup_add(js->x2->dedup, key);
 		x2_store_ring_add(x2_mam_store(st), st->own, key);
 		x2_statefile_touch(st->sf);
 	}
 	g_free(key);
+}
+
+/* Our own sends: a later catch-up must not show them twice. */
+static void
+mam_outbound(JabberStream *js, xmlnode *message, X2Out *o)
+{
+	const char *to = xmlnode_get_attrib(message, "to");
+	char *peer;
+
+	if (o->groupchat || !o->has_body || o->id == NULL || to == NULL)
+		return;
+
+	/* The same conversation key as the archived copy gets on the way in
+	 * (full JID for a private message to a room occupant) */
+	peer = x2_msg_peer_of(js, to, xmlnode_get_attrib(message, "type"),
+	                      message);
+	x2_mam_note_sent(js, peer, o->id);
 	g_free(peer);
 }
 

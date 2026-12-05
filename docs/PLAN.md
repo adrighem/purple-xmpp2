@@ -495,6 +495,26 @@ Acceptance:
   invalid UTF-8 never cut text; multi-byte and combining characters are
   counted in code points.
 
+## M14.2: Message reactions (XEP-0444) (done)
+
+Status: implemented (ARCHITECTURE 7.11). New module `msgref` (one registry
+entry for all of M14.2 to M14.5), `corrlog` gained the (conversation, id) ->
+display name and excerpt table, `mam.c` gained `x2_mam_note_sent()`. Tests:
+`tests/unit/test_msgref_parse.c` (emoji guard, parse, build, reaction log,
+excerpts), `tests/unit/test_msgref.c` (module in the real pipeline, 1:1 and
+room, replacement, stale, escaping), `tests/integration/test_msgref.sh`.
+
+Acceptance:
+- A bodyless `<reactions>` message from a contact no longer vanishes: a
+  system line "bob reacted 👍 to: “hello”" appears in the conversation of
+  the message (room: the room), once, also after an archive catch-up.
+- A new set replaces the old one, a repeat is silent, an empty set shows
+  "removed their reactions", a delayed older set is ignored, a target that
+  is unknown shows "to a message".
+- `/react 👍` in 1:1 and in a room sends `<reactions id=...>` with the
+  origin-id or id (1:1) or the room's stanza-id (room) of the last message
+  received; `urn:xmpp:reactions:0` is in disco and caps.
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

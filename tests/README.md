@@ -87,6 +87,9 @@ default HTTP port + 1).
   and `test_upload_https.sh` (Prosody with https upload URLs). The harness
   prints `EV xfer-progress` lines and `xfer-cancel-at BYTES [cancel|
   disconnect|remove]` acts mid-transfer (`tests/integration/harness_cmds_xfer.c`).
+- `test_msgref.sh` covers the message references (reactions so far: 1:1,
+  room, `/react`, caps, offline delivery) with `raw` stanzas from the peer and
+  `bind` for the room's stanza-id.
 - `test_correct.sh` covers XEP-0308 (incoming marker, forged ids, rooms,
   `/correct`, caps, offline delivery).
 - `test_migrate.sh` (M8): seeds prpl-jabber accounts and a buddy list in the

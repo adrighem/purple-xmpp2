@@ -21,7 +21,7 @@ or `have` (inherited, kept).
 | Fallback indication | 0428 | no | yes | done (v0.3; helper for replies and retractions) |
 | Message retraction | 0424 | no | yes | later |
 | Moderation (MUC) | 0425 | no | yes | later |
-| Reactions | 0444 | no | yes | later |
+| Reactions | 0444 | no | yes | done (v0.3: shown as a notice line, `/react`) |
 | Replies | 0461 | no | yes | later |
 | Occupant id | 0421 | no | yes | later (used if present for corrections) |
 | Bookmarks 2 (PEP, autojoin sync) | 0402 | no (local blist only) | yes | later |

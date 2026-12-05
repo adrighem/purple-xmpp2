@@ -154,6 +154,11 @@ src/
     peerutil.c          caps policy, subscription gate, notice line (receipts, markers)
     correct.c           XEP-0308 inbound check, marker, outbound hook
     correct_cmd.c       /correct command
+    msgref.c            XEP-0444 reactions (and later retraction, replies):
+                        inbound hook, bookkeeping, outbound hook
+    msgref_text.c       texts of the notices (escaping, gettext)
+    msgref_show.c       notice into a conversation, display names
+    msgref_cmd.c        /react command
     upload.c            XEP-0363 (PurpleXfer glue)
     migrate.c           clone prpl-jabber accounts
   core/                 NEW  pure logic: glib + xmlnode.h only, no purple core,
@@ -168,7 +173,10 @@ src/
     store.c             GKeyFile archive state: cursors and key rings
     receipt_parse.c     receipts and markers element parse/build
     replace_parse.c     correction element parse/build, sender identity, marker
-    corrlog.c           bounded (conversation, id) -> author log, last sent id
+    corrlog.c           bounded (conversation, id) -> author log, last sent id,
+                        and (conversation, id) -> display name and text excerpt
+    msgref_parse.c      reactions parse/build, text excerpt for quoting
+    reactlog.c          bounded reaction set per (conversation, message, sender)
     fallback.c          XEP-0428 fallback ranges: strip them from the body
     upload_proto.c      slot request/response, HTTP PUT request, status line
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
@@ -338,7 +346,10 @@ Order of the inbound chain (registry order matters and is fixed):
    message in the queue is dropped: a message archived after the catch-up
    began but before the server ran the query comes both ways, and the live
    copy is shown as it came, never flagged delayed.
-4. `correction`, `upload`, `receipts`, `markers` (table order): rewrite
+4. `msgref`, `correction`, `upload`, `receipts`, `markers` (table order):
+   `msgref` consumes messages that only refer to another message (7.11) and
+   rewrites replies; it must stay before `correction`, whose
+   "corrected: " prefix would shift fallback ranges (7.13). Then rewrite
    corrections, consume pure control messages (`<received/>`,
    `<displayed/>` without body).
 5. Deliver: `msgctx` calls the upstream handlers in `message.c` with the
@@ -974,6 +985,52 @@ plain text and still contain the fallback. `<subject/>` ranges are ignored
 can still quote it. Unit tests: `tests/unit/test_fallback.c` (UTF-8,
 combining marks, overlaps, invalid ranges and numbers).
 
+### 7.11 Message reactions (XEP-0444)
+
+Module `msgref` (`ext/msgref.c`), in the inbound chain after `mam` (so live,
+carbon and archive copies are deduplicated before it sees them) and before
+`correction`. It shares the `corrlog` of `correction` (`x2_correct_state()`)
+and adds to it the display name and a 120 code point excerpt of every message
+with a body, under each id the message can be referred to by (`id`,
+`origin-id`, trusted `stanza-id`), without replacing the author table.
+Corrections are not recorded as originals.
+
+Receive. A message with a `<reactions id=X>` is consumed whether or not it
+has a body (some clients add a fallback body). Each `<reaction>` must pass a
+cheap emoji guard (valid UTF-8, at most 64 bytes, no control or white space
+characters, no ASCII letters, so keycaps pass), repeats are dropped, at
+most 16 are kept. `X` is looked up in the log of the same conversation: in a
+room it is the stanza-id stamped by the room (only trusted stanza-ids are
+logged), in 1:1 the origin-id or id. The sender identity is the one used for
+corrections (`x2_replace_sender()`): bare JID in 1:1, occupant-id (only from a
+room that advertises `urn:xmpp:occupant-id:0`) or full JID in a room, so a
+set survives a nick change.
+
+The reaction set is the full set of that sender and replaces the previous
+one (`core/reactlog.c`, 2048 entries): the same set again, e.g. the second
+device or the archive copy of a live one, is silent; a set older than the one
+accepted (delayed archive copy) is ignored. A new set is written as a system
+line into the conversation of the message (the IM, the open room), logged
+like a message, with the time of the reaction: "Alice reacted 👍 to: “quote
+of the original…”" (or "to a message" when the original is not in the log),
+and "You reacted…" for what we sent from another device (carbon or archive,
+`dir == OUT`). An empty set is shown as "Alice removed their reactions to:
+…", unless it repeats an earlier empty set. A reaction in a room needs a
+sender nick; one from the room itself is dropped. Dedup with MAM is the
+`mam` module's: a consumed message still has its key remembered.
+
+Send. `/react EMOJI...` (`ext/msgref_cmd.c`, IM and room) sets our reaction
+set on the newest message that came in the conversation from somebody else
+(the room's stanza-id in a group chat, so a message of a room that stamps none
+cannot be reacted to; origin-id or id in 1:1); emoji are separated by spaces,
+`/react` alone takes ours back. The message is built by
+`x2_reactions_new_message()`, gets an id and origin-id from
+`x2_msg_prepare_outgoing()`, a `<store/>` hint in 1:1, and is sent. In 1:1 the
+line is written at once and the message is remembered for the archive dedup
+(`x2_mam_note_sent()`: a bodyless message is not covered by the mam outbound
+hook); a room echoes our reaction and the echo writes the line. The module
+advertises `urn:xmpp:reactions:0` because it can send them.
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -994,6 +1051,10 @@ combining marks, overlaps, invalid ranges and numbers).
   `disco#items` and our own bare JID; never for contacts or foreign
   domains (5).
 - Corrections: sender must match the original sender (7.6).
+- Reactions: the reaction target is looked up only in the conversation the
+  message came in; the set is keyed by sender identity (occupant-id only
+  from a room that advertises it, else the full JID). Everything shown
+  (names, emoji, quotes) is markup-escaped; emoji are checked and limited.
 - Fallback ranges (XEP-0428): a malformed, inverted or out-of-bounds range
   removes nothing; text that is not valid UTF-8 is never cut (7.10).
 - Receipts only to roster contacts with subscription, never for MAM/carbons.

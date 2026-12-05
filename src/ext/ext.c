@@ -7,8 +7,8 @@
  * Adding a feature: write ext/<feature>.c with a `const X2Ext x2_ext_<feature>`,
  * add its source to CMakeLists.txt, and append an extern declaration and one
  * table entry below.  The table order is the order of the inbound chain
- * (ARCHITECTURE 6): carbons, receipts-answer, mam, correction, upload,
- * receipts, markers.  receipts-answer must stay before mam (see
+ * (ARCHITECTURE 6): carbons, receipts-answer, mam, msgref, correction,
+ * upload, receipts, markers.  receipts-answer must stay before mam (see
  * receipts.c).  Per-stream
  * module state goes through x2_ext_get_priv(), not through shared headers.
  */
@@ -27,6 +27,7 @@ extern const X2Ext *const X2_EXT_TEST_TABLE[];
 #else
 extern const X2Ext x2_ext_carbons;
 extern const X2Ext x2_ext_mam;
+extern const X2Ext x2_ext_msgref;
 extern const X2Ext x2_ext_correct;
 extern const X2Ext x2_ext_upload;
 extern const X2Ext x2_ext_receipts;
@@ -39,6 +40,7 @@ static const X2Ext *const x2_exts[] = {
 	&x2_ext_carbons,
 	&x2_ext_receipts_answer,
 	&x2_ext_mam,
+	&x2_ext_msgref,
 	&x2_ext_correct,
 	&x2_ext_upload,
 	&x2_ext_receipts,
