@@ -169,6 +169,7 @@ src/
     receipt_parse.c     receipts and markers element parse/build
     replace_parse.c     correction element parse/build, sender identity, marker
     corrlog.c           bounded (conversation, id) -> author log, last sent id
+    fallback.c          XEP-0428 fallback ranges: strip them from the body
     upload_proto.c      slot request/response, HTTP PUT request, status line
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
   tickmap.c             pure logic: tick states, glyphs, bounded LRU id map
@@ -951,6 +952,28 @@ the view was rebuilt; a contact that answers without the request caps
 a test hook (`XMPP2_TEST_HOOKS`, `XMPP2_TICKS_TEST_PEER`) sends a line and
 logs the view's text after each update.
 
+### 7.10 Fallback Indication (XEP-0428) (`core/fallback.c`)
+
+Helper for the message-reference features (replies, retractions, 7.11 to
+7.13). `x2_fallback_strip(message, for_ns, &removed)` removes the text that
+`<fallback xmlns='urn:xmpp:fallback:0' for='NS'/>` marks in the first
+`<body/>`: `<body start='S' end='E'/>` children give ranges in Unicode code
+points (XEP-0426: S included, E excluded), a `<body/>` child without
+attributes or a `<fallback/>` without children marks the whole body, a
+missing start is 0 and a missing end the end of the body. Overlapping
+ranges merge; fallbacks for other extensions are left alone, so a reply
+fallback never hides a retraction notice or the other way round.
+
+Safety: a range that is not a plain decimal number, has start > end or
+reaches past the end of the body is ignored (nothing is cut for it), and a
+body that is not valid UTF-8 is never cut. A sender can thus only hide text
+of its own message, never produce a half character. After a strip the
+XHTML-IM alternative is dropped, since it would be shown instead of the
+plain text and still contain the fallback. `<subject/>` ranges are ignored
+(the subject is the room topic). The removed text is returned so a reply
+can still quote it. Unit tests: `tests/unit/test_fallback.c` (UTF-8,
+combining marks, overlaps, invalid ranges and numbers).
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -971,6 +994,8 @@ logs the view's text after each update.
   `disco#items` and our own bare JID; never for contacts or foreign
   domains (5).
 - Corrections: sender must match the original sender (7.6).
+- Fallback ranges (XEP-0428): a malformed, inverted or out-of-bounds range
+  removes nothing; text that is not valid UTF-8 is never cut (7.10).
 - Receipts only to roster contacts with subscription, never for MAM/carbons.
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.

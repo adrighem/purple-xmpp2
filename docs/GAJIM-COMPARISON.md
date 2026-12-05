@@ -18,6 +18,7 @@ or `have` (inherited, kept).
 | Chat markers | 0333 | no | yes | done (v0.1.0: 1:1, displayed on focus; v0.2.0: ✓✓ in `pidgin-xmpp2-ticks`) |
 | Last message correction | 0308 | no | yes | done (v0.1.0: receive as "corrected:" line, `/correct`) |
 | Displayed sync across devices | 0490 | no | yes | later |
+| Fallback indication | 0428 | no | yes | done (v0.3; helper for replies and retractions) |
 | Message retraction | 0424 | no | yes | later |
 | Moderation (MUC) | 0425 | no | yes | later |
 | Reactions | 0444 | no | yes | later |

@@ -102,6 +102,7 @@ add_library(x2core STATIC
     src/core/carbon_parse.c
     src/core/corrlog.c
     src/core/dedup.c
+    src/core/fallback.c
     src/core/forward.c
     src/core/jid.c
     src/core/mam_proto.c

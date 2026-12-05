@@ -482,6 +482,19 @@ Acceptance:
   `pidgin` and the same `purple-xmpp2` version; `purple-xmpp2` itself has no
   GTK dependency.
 
+## M14.1: Fallback Indication (XEP-0428) (done)
+
+Status: implemented as a pure helper (ARCHITECTURE 7.10) for the message
+reference features M14.2 to M14.5. No user visible behavior on its own.
+
+Acceptance:
+- `x2_fallback_strip()` removes exactly the code point ranges marked for the
+  given extension, whole body without range, and leaves other extensions'
+  fallbacks and text alone (`tests/unit/test_fallback.c`).
+- Invalid ranges (inverted, past the end, non-numeric, signed, huge) and
+  invalid UTF-8 never cut text; multi-byte and combining characters are
+  counted in code points.
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

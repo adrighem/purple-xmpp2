@@ -66,6 +66,7 @@ if(XMPP2_IDN)
 endif()
 
 x2_unit_test(replace)
+x2_unit_test(fallback)
 
 # The correction module inside the real pipeline, with stubbed delivery.
 x2_unit_test(correct
