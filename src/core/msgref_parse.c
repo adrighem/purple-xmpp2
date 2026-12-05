@@ -377,3 +377,22 @@ x2_reply_unquote(const char *text)
 	g_strfreev(lines);
 	return g_string_free(out, FALSE);
 }
+
+gboolean
+x2_msgref_is_reference(const xmlnode *message)
+{
+	X2Reactions r;
+	X2Retract t;
+
+	g_return_val_if_fail(message != NULL, FALSE);
+
+	if (x2_reactions_parse(message, &r)) {
+		x2_reactions_clear(&r);
+		return TRUE;
+	}
+	if (x2_retract_parse(message, &t)) {
+		x2_retract_clear(&t);
+		return TRUE;
+	}
+	return FALSE;
+}

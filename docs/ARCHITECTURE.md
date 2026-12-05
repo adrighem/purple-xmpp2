@@ -1167,6 +1167,14 @@ with a body, under each id the message can be referred to by (`id`,
 `origin-id`, trusted `stanza-id`), without replacing the author table.
 Corrections are not recorded as originals.
 
+Ordering with the catch-up: a live message that arrives while the account
+archive is syncing is queued by `mam` (6, step 3) and shown after the
+catch-up. A bodyless message that `x2_msgref_is_reference()` accepts (a
+valid `<reactions/>`, a retraction or a moderation) is queued like one with a
+body; other bodyless messages (chat states, receipts, markers) still pass at
+once. Otherwise an offline reaction would be handled before the message it
+refers to (still in the queue), and shown as "to a message" without the quote.
+
 Receive. A message with a `<reactions id=X>` is consumed whether or not it
 has a body (some clients add a fallback body). Each `<reaction>` must pass a
 cheap emoji guard (valid UTF-8, at most 64 bytes, no control or white space

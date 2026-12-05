@@ -44,6 +44,15 @@
  */
 char *x2_msgref_snippet(const char *text, guint max_cp);
 
+/**
+ * TRUE if @a message refers to another message without text of its own to
+ * show: it has a valid <reactions/> or a retraction or moderation (the forms
+ * x2_reactions_parse() and x2_retract_parse() read).  The mam module keeps
+ * such a message in the catch-up queue like a message with a body, so it is
+ * never handled before the message it refers to.
+ */
+gboolean x2_msgref_is_reference(const xmlnode *message);
+
 /* ---- XEP-0444 reactions ---- */
 
 typedef struct {

@@ -142,6 +142,41 @@ test_reactions_parse_empty_set(void)
 }
 
 static void
+test_is_reference(void)
+{
+	static const char *const yes[] = {
+		"<message xmlns='jabber:client'><reactions "
+		"xmlns='urn:xmpp:reactions:0' id='m1'/></message>",
+		"<message xmlns='jabber:client'><retract "
+		"xmlns='urn:xmpp:message-retract:1' id='m1'/></message>",
+		"<message xmlns='jabber:client'><apply-to "
+		"xmlns='urn:xmpp:fasten:0' id='m1'><retract "
+		"xmlns='urn:xmpp:message-retract:0'/></apply-to></message>",
+	};
+	static const char *const no[] = {
+		"<message xmlns='jabber:client'><body>hi</body></message>",
+		"<message xmlns='jabber:client'><reactions "
+		"xmlns='urn:xmpp:reactions:0'/></message>",
+		"<message xmlns='jabber:client'><received "
+		"xmlns='urn:xmpp:receipts' id='m1'/></message>",
+	};
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(yes); i++) {
+		xmlnode *m = parse(yes[i]);
+
+		g_assert_true(x2_msgref_is_reference(m));
+		xmlnode_free(m);
+	}
+	for (i = 0; i < G_N_ELEMENTS(no); i++) {
+		xmlnode *m = parse(no[i]);
+
+		g_assert_false(x2_msgref_is_reference(m));
+		xmlnode_free(m);
+	}
+}
+
+static void
 test_reactions_parse_rejects(void)
 {
 	X2Reactions r;
@@ -599,6 +634,7 @@ main(int argc, char **argv)
 	g_test_add_func("/reply/rejects", test_reply_parse_rejects);
 	g_test_add_func("/reply/unquote", test_reply_unquote);
 	g_test_add_func("/fallback/set-body", test_fallback_set_body);
+	g_test_add_func("/msgref/is-reference", test_is_reference);
 	g_test_add_func("/reactlog/verdicts", test_reactlog_verdicts);
 	g_test_add_func("/reactlog/keys", test_reactlog_keys_are_independent);
 	g_test_add_func("/reactlog/bounded", test_reactlog_bounded);
