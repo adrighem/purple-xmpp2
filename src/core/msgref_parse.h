@@ -134,4 +134,31 @@ void x2_retract_clear(X2Retract *r);
 xmlnode *x2_retract_new_message(const char *to, gboolean groupchat,
                                 const char *id);
 
+/* ---- XEP-0461 replies ---- */
+
+typedef struct {
+	char *id;          /* the message replied to */
+	char *to;          /* its author as the sender names it, or NULL */
+} X2Reply;
+
+/**
+ * Parses the first <reply xmlns='urn:xmpp:reply:0' id=X to=JID/>.
+ *
+ * @return FALSE if there is none or its id is missing, empty or longer than
+ *         X2_MSGREF_ID_MAX; @a out is then untouched.  Release with
+ *         x2_reply_clear().
+ */
+gboolean x2_reply_parse(const xmlnode *message, X2Reply *out);
+
+void x2_reply_clear(X2Reply *r);
+
+/**
+ * The text of a reply fallback without its quoting: leading ">" markers and
+ * spaces are removed from every line, and a first line that only names the
+ * author ("Anna wrote:") is dropped when more lines follow.
+ *
+ * @return A newly allocated string (possibly empty), NULL for invalid UTF-8.
+ */
+char *x2_reply_unquote(const char *fallback_text);
+
 #endif /* XMPP2_CORE_MSGREF_PARSE_H_ */

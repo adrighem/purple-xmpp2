@@ -537,6 +537,22 @@ Acceptance:
   last message of ours (stanza-id in a room); caps advertise
   `urn:xmpp:message-retract:1`.
 
+## M14.4: Message replies (XEP-0461) (done)
+
+Status: implemented, receive only (ARCHITECTURE 7.13); sending replies is
+not implemented (no UI to pick a message). Tests: `unit-msgref_parse` (reply
+parse, unquote, body setter), `unit-msgref` (known, unknown and foreign
+originals, code points, XHTML, correction order, room),
+`tests/integration/test_msgref.sh`.
+
+Acceptance:
+- A reply with a `urn:xmpp:fallback:0` quote shows the quote cut and one line
+  `↪ Alice: “quote”` of the referenced message (from the log, else from the
+  fallback text) before the reply text.
+- A reply to an unknown message without fallback is shown unchanged; a
+  fallback with an invalid range is not cut; the quote only comes from the
+  conversation of the reply; markup in the quoted text is not interpreted.
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

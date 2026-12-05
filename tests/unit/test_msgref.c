@@ -583,6 +583,137 @@ test_moderation_experimental_form(Fixture *f, gconstpointer data)
 	                "carol (old): " Q("x"));
 }
 
+/* ---- replies ---- */
+
+#define ARROW "\xE2\x86\xAA"
+#define REPLY(id) "<reply xmlns='urn:xmpp:reply:0' id='" id "' to='x@y'/>"
+#define REPLY_FB(end) \
+	"<fallback xmlns='urn:xmpp:fallback:0' for='urn:xmpp:reply:0'>" \
+	"<body start='0' end='" end "'/></fallback>"
+
+static void
+test_reply_known_original_clean_quote(Fixture *f, gconstpointer data)
+{
+	receive_out(f, "<message xmlns='jabber:client' type='chat' "
+	               "from='alice@localhost/phone' to='bob@localhost' id='o1'>"
+	               "<body>Meet at noon?</body></message>");
+	receive(f, CHAT("bob@localhost/p", "m1", REPLY("o1") REPLY_FB("29"),
+	                "&gt; You wrote:\n&gt; Meet at noon?\nSounds good!"));
+	g_assert_cmpint(seen.count, ==, 1);
+	g_assert_cmpstr(seen.body, ==,
+	                ARROW " You: " Q("Meet at noon?") "\nSounds good!");
+}
+
+static void
+test_reply_unknown_original_uses_fallback_text(Fixture *f, gconstpointer data)
+{
+	receive(f, CHAT("bob@localhost/p", "m1", REPLY("nope") REPLY_FB("33"),
+	                "&gt; Anna wrote:\n&gt; Hi, how are you?\nGreat"));
+	g_assert_cmpstr(seen.body, ==,
+	                ARROW " " Q("Hi, how are you?") "\nGreat");
+}
+
+static void
+test_reply_without_fallback_known_original(Fixture *f, gconstpointer data)
+{
+	receive(f, CHAT("bob@localhost/p", "m1", "", "original"));
+	receive(f, CHAT("bob@localhost/p", "m2", REPLY("m1"), "answer"));
+	g_assert_cmpstr(seen.body, ==,
+	                ARROW " bob@localhost: " Q("original") "\nanswer");
+}
+
+static void
+test_reply_without_fallback_unknown_original_unchanged(Fixture *f,
+                                                       gconstpointer data)
+{
+	receive(f, CHAT("bob@localhost/p", "m2", REPLY("nope"), "answer"));
+	g_assert_cmpstr(seen.body, ==, "answer");
+}
+
+static void
+test_reply_invalid_fallback_range_keeps_text(Fixture *f, gconstpointer data)
+{
+	receive(f, CHAT("bob@localhost/p", "m1", REPLY("nope") REPLY_FB("999"),
+	                "&gt; quote\nanswer"));
+	/* nothing was cut, nothing to quote from: the message as sent */
+	g_assert_cmpstr(seen.body, ==, "> quote\nanswer");
+}
+
+static void
+test_reply_fallback_for_other_extension_stays(Fixture *f, gconstpointer data)
+{
+	receive(f, CHAT("bob@localhost/p", "m2",
+	        REPLY("nope") "<fallback xmlns='urn:xmpp:fallback:0' "
+	        "for='urn:other'><body start='0' end='3'/></fallback>",
+	        "abcdef"));
+	g_assert_cmpstr(seen.body, ==, "abcdef");
+}
+
+static void
+test_reply_fallback_in_code_points(Fixture *f, gconstpointer data)
+{
+	receive(f, CHAT("bob@localhost/p", "m1", "", "q"));
+	/* two emoji (2 code points) and a newline are the fallback */
+	receive(f, CHAT("bob@localhost/p", "m2", REPLY("m1") REPLY_FB("3"),
+	                THUMB PARTY "\nanswer"));
+	g_assert_cmpstr(seen.body, ==,
+	                ARROW " bob@localhost: " Q("q") "\nanswer");
+}
+
+static void
+test_reply_drops_xhtml_and_keeps_text_plain(Fixture *f, gconstpointer data)
+{
+	receive(f, CHAT("bob@localhost/p", "m1", "", "&lt;b&gt;orig&lt;/b&gt;"));
+	receive(f, CHAT("bob@localhost/p", "m2", REPLY("m1")
+	        "<html xmlns='http://jabber.org/protocol/xhtml-im'>"
+	        "<body xmlns='http://www.w3.org/1999/xhtml'>answer</body></html>",
+	        "answer"));
+	/* plain text in <body/>: the delivery code escapes it, so no markup of
+	 * the original can come alive through the quote */
+	g_assert_cmpstr(seen.body, ==,
+	                ARROW " bob@localhost: " Q("<b>orig</b>") "\nanswer");
+}
+
+static void
+test_reply_text_is_what_later_quotes_show(Fixture *f, gconstpointer data)
+{
+	receive(f, CHAT("bob@localhost/p", "m1", "", "orig"));
+	receive(f, CHAT("bob@localhost/p", "m2", REPLY("m1"), "Sounds good!"));
+	receive(f, CHAT_NOBODY("bob@localhost/p", "r1", REACT("m2", EM(THUMB))));
+	g_assert_cmpstr(seen.notice, ==,
+	                "bob@localhost reacted " THUMB " to: " Q("Sounds good!"));
+}
+
+static void
+test_reply_in_room_by_stanza_id(Fixture *f, gconstpointer data)
+{
+	receive(f, GROUP("bob", "g1", SID("S1"), "room question"));
+	receive(f, GROUP("carol", "g2", REPLY("S1") REPLY_FB("23"),
+	                 "&gt; bob:\n&gt; room question\nanswer"));
+	g_assert_cmpstr(seen.body, ==,
+	                ARROW " bob: " Q("room question") "\nanswer");
+}
+
+static void
+test_reply_quote_is_per_conversation(Fixture *f, gconstpointer data)
+{
+	receive(f, CHAT("carol@localhost/p", "c1", "", "secret of carol"));
+	/* bob names carol's message id: unknown in the conversation with bob */
+	receive(f, CHAT("bob@localhost/p", "m1", REPLY("c1"), "hi"));
+	g_assert_cmpstr(seen.body, ==, "hi");
+}
+
+static void
+test_reply_correction_marker_goes_first(Fixture *f, gconstpointer data)
+{
+	receive(f, CHAT("bob@localhost/p", "m1", "", "x"));
+	receive(f, CHAT("bob@localhost/p", "m2", REPLY("m1"), "y1"));
+	receive(f, CHAT("bob@localhost/p", "m3",
+	                REPLY("m1") REPLACE("m2"), "y2"));
+	g_assert_cmpstr(seen.body, ==, X2_REPLACE_MARKER ARROW " bob@localhost: "
+	                Q("x") "\ny2");
+}
+
 /* ---- the message /react and /retract take ---- */
 
 static void
@@ -724,6 +855,19 @@ main(int argc, char **argv)
 	T("moderate/occupant", test_moderation_from_occupant_dropped);
 	T("moderate/1to1", test_moderation_in_1to1_dropped);
 	T("moderate/experimental", test_moderation_experimental_form);
+	T("reply/known", test_reply_known_original_clean_quote);
+	T("reply/fallback-text", test_reply_unknown_original_uses_fallback_text);
+	T("reply/no-fallback", test_reply_without_fallback_known_original);
+	T("reply/no-fallback-unknown",
+	  test_reply_without_fallback_unknown_original_unchanged);
+	T("reply/bad-range", test_reply_invalid_fallback_range_keeps_text);
+	T("reply/other-fallback", test_reply_fallback_for_other_extension_stays);
+	T("reply/code-points", test_reply_fallback_in_code_points);
+	T("reply/xhtml", test_reply_drops_xhtml_and_keeps_text_plain);
+	T("reply/later-quotes", test_reply_text_is_what_later_quotes_show);
+	T("reply/room", test_reply_in_room_by_stanza_id);
+	T("reply/per-conversation", test_reply_quote_is_per_conversation);
+	T("reply/correction", test_reply_correction_marker_goes_first);
 	T("last/1to1", test_last_received_1to1);
 	T("last/room-stanza-id", test_last_received_room_needs_stanza_id);
 	T("last/untrusted-stanza-id", test_untrusted_room_stanza_id_not_used);

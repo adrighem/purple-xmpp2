@@ -103,25 +103,34 @@ x2_fallback_cut(const char *text, gsize start, gsize end)
 	return g_string_free(out, FALSE);
 }
 
-/* Replaces the first <body/> by one with @a text, in the same namespace */
-static void
-set_body_text(xmlnode *message, xmlnode *body, const char *text)
+void
+x2_fallback_set_body(xmlnode *message, const char *text)
 {
-	char *ns = g_strdup(xmlnode_get_namespace(body));
+	xmlnode *body, *html;
+	char *ns;
 
-	xmlnode_free(body);
+	g_return_if_fail(message != NULL && text != NULL);
+
+	body = xmlnode_get_child(message, "body");
+	ns = g_strdup(body ? xmlnode_get_namespace(body) : NULL);
+	if (body != NULL)
+		xmlnode_free(body);
 	body = xmlnode_new_child(message, "body");
 	if (ns != NULL)
 		xmlnode_set_namespace(body, ns);
 	if (*text != '\0')
 		xmlnode_insert_data(body, text, -1);
 	g_free(ns);
+
+	while ((html = xmlnode_get_child_with_namespace(message, "html",
+	                                                X2_NS_XHTML_IM)) != NULL)
+		xmlnode_free(html);
 }
 
 gboolean
 x2_fallback_strip(xmlnode *message, const char *for_ns, char **removed)
 {
-	xmlnode *body, *c, *html;
+	xmlnode *body, *c;
 	char *text;
 	guint8 *marks;
 	GString *kept, *cut;
@@ -156,10 +165,7 @@ x2_fallback_strip(xmlnode *message, const char *for_ns, char **removed)
 		g_string_append_len(marks[i] ? cut : kept, p,
 		                    g_utf8_next_char(p) - p);
 
-	set_body_text(message, body, kept->str);
-	while ((html = xmlnode_get_child_with_namespace(message, "html",
-	                                                X2_NS_XHTML_IM)) != NULL)
-		xmlnode_free(html);
+	x2_fallback_set_body(message, kept->str);
 
 	if (removed != NULL)
 		*removed = g_string_free(cut, FALSE);

@@ -97,3 +97,14 @@ x2_msgref_text_moderated(const char *author, const char *moderator,
 	g_free(q);
 	return g_string_free(s, FALSE);
 }
+
+char *
+x2_msgref_reply_marker(const char *who, const char *quote)
+{
+	/* no gettext: an arrow and the quoted text, like a mail client's */
+	if (who != NULL)
+		return g_strdup_printf("\xE2\x86\xAA %s: \xE2\x80\x9C%s\xE2\x80\x9D\n",
+		                       who, quote);
+	return g_strdup_printf("\xE2\x86\xAA \xE2\x80\x9C%s\xE2\x80\x9D\n",
+	                       quote);
+}

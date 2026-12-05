@@ -45,6 +45,13 @@ gboolean x2_fallback_strip(xmlnode *message, const char *for_ns,
                            char **removed);
 
 /**
+ * Sets the text of the first <body/> (it is created if there is none), keeps
+ * its namespace and drops the XHTML-IM alternative, which would be shown
+ * instead of @a text.  An empty text leaves an empty <body/>.
+ */
+void x2_fallback_set_body(xmlnode *message, const char *text);
+
+/**
  * Cuts the code point range [start, end) out of @a text.  Exposed for tests.
  *
  * @return A newly allocated string, or NULL if the range is invalid or the

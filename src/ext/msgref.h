@@ -85,6 +85,13 @@ char *x2_msgref_text_moderated(const char *author, const char *moderator,
                                const char *reason, const char *quote);
 
 /**
+ * The line that precedes the text of a reply in the body: an arrow, the
+ * author (may be NULL) and the quote, then a newline.  Plain text, NOT
+ * markup: it goes into <body/>, which the delivery code escapes.
+ */
+char *x2_msgref_reply_marker(const char *who, const char *quote);
+
+/**
  * Remembers that the message @a id of @a peer was reported as retracted.
  * @return FALSE if it was reported already (then show nothing).
  */

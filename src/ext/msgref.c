@@ -4,8 +4,9 @@
 /**
  * @file msgref.c Messages that refer to other messages: inbound and outbound
  *
- * Reactions (XEP-0444) are consumed and shown as a system line; the other
- * references (ARCHITECTURE 7.11 to 7.14) join them in this hook.  The module
+ * Reactions (XEP-0444), retractions and moderations (XEP-0424/0425) are
+ * consumed and shown as a system line; a reply (XEP-0461) loses its fallback
+ * quote and gets one clean quote line (ARCHITECTURE 7.11 to 7.14).  The module
  * sits in the inbound chain right before `correction`: a reply is rewritten
  * before the correction marker is put in front of its text (the fallback
  * ranges count from the start of the original body), and the references the
@@ -359,6 +360,53 @@ show_retraction(JabberStream *js, X2CorrLog *log, const X2Msg *m,
 	g_free(quote);
 }
 
+/* ---- replies ---- */
+
+/*
+ * Removes the fallback quote of a reply from the body and finds what the
+ * reply refers to: the logged message of this conversation (author and
+ * text), else the text of the fallback.  Returns the line to put before the
+ * reply, or NULL when there is nothing to quote.
+ */
+static char *
+reply_marker(X2CorrLog *log, const X2Msg *m, const X2Reply *r)
+{
+	X2CorrInfo info = { NULL, NULL };
+	char *removed = NULL, *source = NULL, *quote, *marker;
+	const char *who = NULL;
+
+	x2_fallback_strip(m->msg, X2_NS_REPLY, &removed);
+	if (x2_corrlog_info(log, m->peer, r->id, &info) && info.text != NULL) {
+		who = info.who;
+		quote = x2_msgref_snippet(info.text, X2_MSGREF_QUOTE_CP);
+	} else if (removed != NULL) {
+		/* the sender's own words; we cannot tell whose they quote */
+		source = x2_reply_unquote(removed);
+		quote = source ? x2_msgref_snippet(source, X2_MSGREF_QUOTE_CP)
+		               : NULL;
+	} else {
+		quote = NULL;
+	}
+	marker = quote ? x2_msgref_reply_marker(who, quote) : NULL;
+	g_free(quote);
+	g_free(source);
+	g_free(removed);
+	return marker;
+}
+
+/* Puts @a marker before the text of the body (its text may be empty now) */
+static void
+prepend_to_body(xmlnode *message, const char *marker)
+{
+	xmlnode *body = xmlnode_get_child(message, "body");
+	char *text = body ? xmlnode_get_data(body) : NULL;
+	char *both = g_strconcat(marker, text ? text : "", NULL);
+
+	x2_fallback_set_body(message, both);
+	g_free(both);
+	g_free(text);
+}
+
 /* ---- the hooks ---- */
 
 static X2Verdict
@@ -371,6 +419,8 @@ msgref_inbound(JabberStream *js, X2Msg *m)
 	gboolean groupchat = purple_strequal(type, "groupchat");
 	X2Reactions reactions;
 	X2Retract retract;
+	X2Reply reply;
+	char *marker = NULL;
 	X2Verdict verdict = X2_PASS;
 	char *sender;
 
@@ -401,7 +451,15 @@ msgref_inbound(JabberStream *js, X2Msg *m)
 		x2_retract_clear(&retract);
 		verdict = X2_CONSUMED;
 	} else {
+		if (x2_reply_parse(m->msg, &reply)) {
+			marker = reply_marker(cs->log, m, &reply);
+			x2_reply_clear(&reply);
+		}
+		/* the log keeps the text of the reply without the quote */
 		note_message(js, st, cs->log, m, from, groupchat);
+		if (marker != NULL)
+			prepend_to_body(m->msg, marker);
+		g_free(marker);
 	}
 	g_free(sender);
 	return verdict;

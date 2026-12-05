@@ -22,7 +22,7 @@ or `have` (inherited, kept).
 | Message retraction | 0424 | no | yes | done (v0.3: notice line, `/retract`) |
 | Moderation (MUC) | 0425 | no | yes | done (v0.3: receive as notice; sending moderation later) |
 | Reactions | 0444 | no | yes | done (v0.3: shown as a notice line, `/react`) |
-| Replies | 0461 | no | yes | later |
+| Replies | 0461 | no | yes | done (v0.3: receive as a quote line; sending later) |
 | Occupant id | 0421 | no | yes | later (used if present for corrections) |
 | Bookmarks 2 (PEP, autojoin sync) | 0402 | no (local blist only) | yes | later |
 | Client state indication | 0352 | no | yes | later (cheap: Pidgin idle/away) |

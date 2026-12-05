@@ -155,7 +155,7 @@ src/
     correct.c           XEP-0308 inbound check, marker, outbound hook
     correct_cmd.c       /correct command
     msgref.c            XEP-0444 reactions, XEP-0424/0425 retraction and
-                        moderation (and later replies): inbound hook,
+                        moderation, XEP-0461 replies: inbound hook,
                         bookkeeping, outbound hook
     msgref_text.c       texts of the notices (escaping, gettext)
     msgref_show.c       notice into a conversation, display names
@@ -176,8 +176,8 @@ src/
     replace_parse.c     correction element parse/build, sender identity, marker
     corrlog.c           bounded (conversation, id) -> author log, last sent id,
                         and (conversation, id) -> display name and text excerpt
-    msgref_parse.c      reactions, retraction/moderation parse/build, text
-                        excerpt for quoting
+    msgref_parse.c      reactions, retraction/moderation, reply parse/build,
+                        text excerpt for quoting
     reactlog.c          bounded reaction set per (conversation, message, sender)
     fallback.c          XEP-0428 fallback ranges: strip them from the body
     upload_proto.c      slot request/response, HTTP PUT request, status line
@@ -984,7 +984,8 @@ of its own message, never produce a half character. After a strip the
 XHTML-IM alternative is dropped, since it would be shown instead of the
 plain text and still contain the fallback. `<subject/>` ranges are ignored
 (the subject is the room topic). The removed text is returned so a reply
-can still quote it. Unit tests: `tests/unit/test_fallback.c` (UTF-8,
+can still quote it; `x2_fallback_set_body()` replaces the body text the same
+way. Unit tests: `tests/unit/test_fallback.c` (UTF-8,
 combining marks, overlaps, invalid ranges and numbers).
 
 ### 7.11 Message reactions (XEP-0444)
@@ -1084,6 +1085,36 @@ hooks are for what the user wrote (the fallback must not become the next
 `urn:xmpp:message-retract:1` and `urn:xmpp:fallback:0`. Sending a moderation
 (the XEP-0425 IQ) is not implemented.
 
+### 7.13 Message replies (XEP-0461)
+
+Same module and hook as 7.11, receive only. A message with `<reply id=X
+to=.../>` keeps its body and gets a clean quote:
+
+1. The fallback for `urn:xmpp:reply:0` is cut from the body (`x2_fallback_strip()`,
+   7.10); the removed text is kept. Fallbacks for other extensions stay.
+2. What the reply refers to is looked up by `X` in the log of the same
+   conversation (the room's stanza-id in a room, origin-id or id in 1:1): its
+   author as shown ("You" for our own messages, the nick in a room) and the
+   start of its text (60 code points, one line). Without a log entry the
+   quote is taken from the removed fallback text (">" markers and an
+   "Anna wrote:" line removed), without a name; without either nothing is
+   added, so a reply to a message we never saw is shown as the plain text.
+3. The line `↪ Alice: “quote…”` and a newline are put before the text; the
+   XHTML-IM alternative is dropped (it would be shown instead and holds the
+   fallback). Both are plain text in `<body/>`, which the delivery code
+   escapes, so nothing of the quoted message can become markup.
+
+The reply module sits before `correction`: its "corrected: " prefix would
+otherwise shift the fallback ranges, and a corrected reply reads
+"corrected: ↪ Alice: “quote”…". The log keeps the reply's own text (without
+the quote) for later quotes and reactions. The quote never comes from
+another conversation: an id that is not in the conversation of the reply
+gets no log quote. A fallback with an invalid range is left in the text (7.10).
+
+Sending replies is not implemented (libpurple has no UI to pick a message),
+so `urn:xmpp:reply:0` is not advertised; `urn:xmpp:fallback:0` is, since
+fallbacks are understood.
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -1108,6 +1139,9 @@ hooks are for what the user wrote (the fallback must not become the next
   sender identity) may retract; a moderation counts only from the bare JID
   of the room it is in (7.12). A fallback body of a retraction is never
   shown.
+- Replies: the quoted message is looked up only in the conversation the
+  reply came in; the quote is plain text in the body (escaped on delivery)
+  and the fallback is cut only by valid ranges (7.10, 7.13).
 - Reactions: the reaction target is looked up only in the conversation the
   message came in; the set is keyed by sender identity (occupant-id only
   from a room that advertises it, else the full JID). Everything shown

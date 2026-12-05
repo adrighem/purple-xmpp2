@@ -381,6 +381,97 @@ test_retract_build(void)
 	xmlnode_free(m);
 }
 
+/* ---- replies ---- */
+
+static void
+test_reply_parse(void)
+{
+	xmlnode *m = parse(RMSG("<reply xmlns='urn:xmpp:reply:0' id='m1' "
+	                        "to='anna@example.com/laptop'/>"));
+	X2Reply r;
+
+	g_assert_true(x2_reply_parse(m, &r));
+	g_assert_cmpstr(r.id, ==, "m1");
+	g_assert_cmpstr(r.to, ==, "anna@example.com/laptop");
+	x2_reply_clear(&r);
+	xmlnode_free(m);
+
+	m = parse(RMSG("<reply xmlns='urn:xmpp:reply:0' id='m1'/>"));
+	g_assert_true(x2_reply_parse(m, &r));
+	g_assert_null(r.to);
+	x2_reply_clear(&r);
+	xmlnode_free(m);
+}
+
+static void
+test_reply_parse_rejects(void)
+{
+	X2Reply r;
+	xmlnode *m = parse(RMSG("<reply xmlns='urn:xmpp:reply:0'/>"));
+
+	g_assert_false(x2_reply_parse(m, &r));
+	xmlnode_free(m);
+	m = parse(RMSG("<reply xmlns='urn:xmpp:reply:0' id=''/>"));
+	g_assert_false(x2_reply_parse(m, &r));
+	xmlnode_free(m);
+	m = parse(RMSG("<reply xmlns='urn:other' id='m1'/>"));
+	g_assert_false(x2_reply_parse(m, &r));
+	xmlnode_free(m);
+	m = parse(RMSG("<body>x</body>"));
+	g_assert_false(x2_reply_parse(m, &r));
+	xmlnode_free(m);
+}
+
+static void
+check_unquote(const char *in, const char *want)
+{
+	char *s = x2_reply_unquote(in);
+
+	g_assert_cmpstr(s, ==, want);
+	g_free(s);
+}
+
+static void
+test_reply_unquote(void)
+{
+	check_unquote("> Anna wrote:\n> Hi, how are you?\n", "Hi, how are you?\n");
+	check_unquote("> Hi\n> there", "Hi\nthere");
+	check_unquote(">> nested\n", "nested\n");
+	check_unquote("plain", "plain");
+	/* a single line that ends in a colon is a quote, not an introduction */
+	check_unquote("> what time:", "what time:");
+	check_unquote("", "");
+	g_assert_null(x2_reply_unquote("a\xFF" "b"));
+}
+
+static void
+test_fallback_set_body(void)
+{
+	xmlnode *m = parse("<message xmlns='jabber:client'><body>old</body>"
+		"<html xmlns='http://jabber.org/protocol/xhtml-im'>"
+		"<body xmlns='http://www.w3.org/1999/xhtml'>old</body></html>"
+		"</message>");
+	char *t;
+
+	x2_fallback_set_body(m, "new text");
+	t = xmlnode_get_data(xmlnode_get_child(m, "body"));
+	g_assert_cmpstr(t, ==, "new text");
+	g_free(t);
+	g_assert_cmpstr(xmlnode_get_namespace(xmlnode_get_child(m, "body")), ==,
+	                "jabber:client");
+	g_assert_null(xmlnode_get_child_with_namespace(m, "html",
+	              "http://jabber.org/protocol/xhtml-im"));
+	xmlnode_free(m);
+
+	/* without a body one is created */
+	m = parse("<message xmlns='jabber:client'/>");
+	x2_fallback_set_body(m, "x");
+	t = xmlnode_get_data(xmlnode_get_child(m, "body"));
+	g_assert_cmpstr(t, ==, "x");
+	g_free(t);
+	xmlnode_free(m);
+}
+
 /* ---- reaction log ---- */
 
 static void
@@ -504,6 +595,10 @@ main(int argc, char **argv)
 	g_test_add_func("/retract/experimental", test_retract_parse_experimental_forms);
 	g_test_add_func("/retract/rejects", test_retract_parse_rejects);
 	g_test_add_func("/retract/build", test_retract_build);
+	g_test_add_func("/reply/parse", test_reply_parse);
+	g_test_add_func("/reply/rejects", test_reply_parse_rejects);
+	g_test_add_func("/reply/unquote", test_reply_unquote);
+	g_test_add_func("/fallback/set-body", test_fallback_set_body);
 	g_test_add_func("/reactlog/verdicts", test_reactlog_verdicts);
 	g_test_add_func("/reactlog/keys", test_reactlog_keys_are_independent);
 	g_test_add_func("/reactlog/bounded", test_reactlog_bounded);

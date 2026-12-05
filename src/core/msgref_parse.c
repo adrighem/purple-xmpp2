@@ -315,3 +315,65 @@ x2_retract_new_message(const char *to, gboolean groupchat, const char *id)
 	}
 	return msg;
 }
+
+/* ---- XEP-0461 replies ---- */
+
+gboolean
+x2_reply_parse(const xmlnode *message, X2Reply *out)
+{
+	xmlnode *r;
+	const char *id, *to;
+
+	g_return_val_if_fail(message != NULL && out != NULL, FALSE);
+
+	r = xmlnode_get_child_with_namespace(message, "reply", X2_NS_REPLY);
+	id = r ? xmlnode_get_attrib(r, "id") : NULL;
+	if (!id_valid(id))
+		return FALSE;
+	to = xmlnode_get_attrib(r, "to");
+	out->id = g_strdup(id);
+	out->to = (to != NULL && *to != '\0') ? g_strdup(to) : NULL;
+	return TRUE;
+}
+
+void
+x2_reply_clear(X2Reply *r)
+{
+	if (r == NULL)
+		return;
+	g_free(r->id);
+	g_free(r->to);
+	memset(r, 0, sizeof(*r));
+}
+
+char *
+x2_reply_unquote(const char *text)
+{
+	char **lines;
+	GString *out;
+	guint i, n;
+
+	g_return_val_if_fail(text != NULL, NULL);
+
+	if (!g_utf8_validate(text, -1, NULL))
+		return NULL;
+
+	lines = g_strsplit(text, "\n", -1);
+	n = g_strv_length(lines);
+	out = g_string_new(NULL);
+	for (i = 0; i < n; i++) {
+		const char *l = lines[i];
+
+		while (*l == '>' || *l == ' ')
+			l++;
+		/* "Anna wrote:" introduces the quote, it is not the quote */
+		if (i == 0 && n > 1 && g_str_has_suffix(l, ":") &&
+		    lines[i + 1][0] != '\0')
+			continue;
+		if (out->len > 0)
+			g_string_append_c(out, '\n');
+		g_string_append(out, l);
+	}
+	g_strfreev(lines);
+	return g_string_free(out, FALSE);
+}

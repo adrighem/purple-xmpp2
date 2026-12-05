@@ -183,3 +183,27 @@ leave $ROOM
 disconnect
 SCRIPT
 pass "room retraction by the author only, forged moderation ignored"
+
+# ---- XEP-0461 replies ----
+NS_RP="urn:xmpp:reply:0"
+FBR="<fallback xmlns='urn:xmpp:fallback:0' for='$NS_RP'><body start='0' end='22'/></fallback>"
+
+# 8. A reply with a fallback quote: the fallback is cut, one clean quote line
+# of the referenced message precedes the text.
+peer_bg "$WORK/bob5.log" bob --stay 40 --do "sleep 8" \
+	--do "raw <message to='alice@localhost' type='chat' id='qp1'><body>q-orig</body></message>" \
+	--do "sleep 1" \
+	--do "raw <message to='alice@localhost' type='chat' id='qp2'><body>&gt; bob wrote:
+&gt; q-orig
+reply-body</body><reply xmlns='$NS_RP' id='qp1' to='bob@localhost'/>$FBR</message>"
+run_harness alice <<SCRIPT
+connect 30
+expect-ev timeout=25 kind=recv conv=bob@localhost texteq=q-orig
+expect-ev timeout=10 kind=recv conv=bob@localhost text=↪ bob@localhost: “q-orig”
+expect-ev kind=recv conv=bob@localhost text=reply-body
+sleep 1
+no-ev kind=recv text=wrote:
+count-ev kind=recv conv=bob@localhost n=2
+disconnect
+SCRIPT
+pass "reply shows one clean quote line, the fallback quote is cut"
