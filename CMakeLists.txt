@@ -70,6 +70,7 @@ set(XMPP2_SOURCES
     src/ext/upload_xfer.c
     src/ext/peerutil.c
     src/ext/receipts.c
+    src/ext/spam.c
     src/ibb.c
     src/iq.c
     src/jabber.c
@@ -113,6 +114,7 @@ add_library(x2core STATIC
     src/core/sid.c
     src/core/smresume.c
     src/core/smstate.c
+    src/core/spam_proto.c
     src/core/store.c
     src/core/upload_http.c
     src/core/upload_proto.c)

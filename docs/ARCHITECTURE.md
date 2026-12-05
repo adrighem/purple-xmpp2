@@ -157,6 +157,7 @@ src/
     correct_cmd.c       /correct command
     upload.c            XEP-0363 (PurpleXfer glue)
     migrate.c           clone prpl-jabber accounts
+    spam.c              XEP-0377 reports with XEP-0191 blocks: buddy menu, /spam
   core/                 NEW  pure logic: glib + xmlnode.h only, no purple core,
                              no connection, no UI. Unit tested.
     sid.c               XEP-0359 stanza-id (with by check) / origin-id
@@ -172,6 +173,7 @@ src/
     corrlog.c           bounded (conversation, id) -> author log, last sent id
     upload_proto.c      slot request/response, HTTP PUT request, status line
     mds_proto.c         XEP-0490 PEP publication with publish-options
+    spam_proto.c        XEP-0191 <block/> with XEP-0377 <report/> builder
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
   tickmap.c             pure logic: tick states, glyphs, bounded LRU id map
   tickbuf.c             GtkTextBuffer only: marks, glyph insert, delete-range
@@ -226,8 +228,14 @@ typedef struct {
     void (*chat_joined)(JabberStream *js, JabberChat *chat);  /* once per join */
     void (*stream_closing)(JabberStream *js);  /* top of jabber_close() */
     void (*carbons_settled)(JabberStream *js); /* carbons enable answered */
+    void (*buddy_menu)(JabberStream *js, PurpleBuddy *buddy, GList **menu);
 } X2Ext;
 ```
+
+`buddy_menu` (spam reporting) is dispatched by `x2_ext_buddy_menu()` from the
+end of `jabber_buddy_menu()` in `buddy.c`, the one upstream line of that
+feature: modules append `PurpleMenuAction` items to the context menu of a
+roster buddy.
 
 `stream_closing` (M3) runs first thing in `jabber_close()`, while buddies,
 chats and the connection still exist: the last moment a module can deliver
@@ -993,6 +1001,42 @@ window does not reset `unseen-count`, so it is published at the next reset
 (as in 7.5); the room's stanza-id is trusted only after the room's disco#info
 advertised `urn:xmpp:sid:0` or MAM (7.3). Test: `integration-mds`.
 
+### 7.11 Spam reporting with blocking (XEP-0377 and XEP-0191) (implemented)
+
+Module `spam` (`ext/spam.c`, builder `core/spam_proto.c`), last in the
+registry; its inbound hook only observes (always `X2_PASS`) and may sit
+anywhere after `mam`, because it needs the unwrapped inner message of
+carbons and archives. It remembers, per bare contact JID (never a MUC
+private message), the newest incoming message with a body and a trusted
+stanza-id (7.3), by `ts`, in a table capped at 256 contacts that drops the
+least recently updated one. Entry points: the buddy list context menu
+("Report Spam and Block", through the `buddy_menu` hook) and the `/spam`
+command of a 1:1 conversation, which also covers strangers whose
+conversation Pidgin opened without a roster entry. A MUC occupant menu is
+not offered: libpurple 2 has no per-occupant menu hook for a prpl.
+
+Flow: `purple_request_action()` asks first (the text says whether the server
+takes reports); Cancel does nothing. On confirmation one IQ set goes out,
+`<block xmlns='urn:xmpp:blocking'><item jid=BARE><report
+xmlns='urn:xmpp:reporting:1' reason='urn:xmpp:reporting:spam'><stanza-id
+xmlns='urn:xmpp:sid:0' by=ARCHIVE id=ID/></report></item></block>` (XEP-0377
+0.4.1, section 6; the stanza-id copy is omitted without a trusted one). The
+JID is added to the libpurple deny list with `purple_privacy_deny_add(...,
+local_only=TRUE)` so Pidgin's privacy dialog agrees and no second block IQ is
+sent; the server's block push repeats it harmlessly. If the server answers
+with an error the user is told and the block list is requested again, which
+undoes the local change. A system line "Reported as spam and blocked." (or
+"Blocked.") goes into an open conversation. The report is only added when the
+disco#info of our server domain (the `server_info` hook, domain only)
+advertises `urn:xmpp:reporting:1`; otherwise the same flow sends a plain
+block and the menu entry reads "Block as Spam". Without `urn:xmpp:blocking`
+(`JABBER_CAP_BLOCKING`) the menu entry is absent and `/spam` shows the
+inherited "Server doesn't support blocking" error. Debug category
+`xmpp2-spam`. Tests: `unit-spam_proto`, `integration-spam` (menu and `/spam`,
+with and without the reporting feature; the Prosody 13 test server gets the
+feature from `tests/server/mod_spam_reporting_stub.lua`, since its core has
+no spam reporting module and its blocklist simply ignores the report).
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -1019,6 +1063,11 @@ advertised `urn:xmpp:sid:0` or MAM (7.3). Test: `integration-mds`.
   private message's full JID; publication needs the capability seen in our own
   account's disco#info; nothing is read from the node (no incoming half), so
   no remote device can change local state.
+- Spam reports: only on explicit user confirmation, never automatic; only to
+  our own server, to whom the user's own block would go anyway; the reported
+  JID is the bare JID of the conversation or buddy, never taken from message
+  content; the stanza-id copy is only a trusted one (7.3) of that contact.
+  Nothing from a contact is written into a conversation unescaped.
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.
 

@@ -500,6 +500,22 @@ Acceptance:
 - Nothing is published with the account option off or when the account's
   disco#info lacks publish-options (`unit-mds_proto` for the payload).
 
+## M14.2: Spam reporting with blocking (XEP-0377) (done)
+
+Design in ARCHITECTURE 7.11. Module `spam` (`ext/spam.c`), builder
+`core/spam_proto.c`, one new hook `buddy_menu` in the registry.
+
+Acceptance:
+- The buddy context menu has "Report Spam and Block" (or "Block as Spam"
+  without server support for reports); `/spam` does the same in a 1:1
+  conversation; both ask for confirmation, and Cancel sends nothing
+  (`integration-spam`).
+- Confirming sends one XEP-0191 block whose item carries a XEP-0377 spam
+  report with the stanza-id of the contact's last message; the server
+  blocklist then lists the JID and the libpurple deny list matches.
+- A server without `urn:xmpp:reporting:1` receives a plain block, no report.
+- The payload builder is unit tested (`unit-spam_proto`).
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

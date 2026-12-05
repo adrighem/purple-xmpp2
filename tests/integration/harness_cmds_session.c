@@ -227,6 +227,45 @@ void cmd_action(const char *cmd, char *text)
 		fail_now(cmd, "no action with that label");
 }
 
+/* "menu JID [TEXT]": prints the prpl's buddy context menu entries of a
+ * roster buddy ("MENU label"); with TEXT, also runs the first entry whose
+ * label contains TEXT, as the buddy list's context menu does. */
+void cmd_menu(const char *cmd, char *arg)
+{
+	char *text = split_word(arg);
+	PurpleConnection *gc = purple_account_get_connection(account);
+	PurplePluginProtocolInfo *info;
+	PurpleBuddy *buddy = purple_find_buddy(account, arg);
+	PurpleMenuAction *run = NULL;
+	GList *menu, *l;
+
+	if (!gc || !buddy) {
+		fail_now(cmd, "not connected or no such buddy");
+		return;
+	}
+	info = PURPLE_PLUGIN_PROTOCOL_INFO(purple_connection_get_prpl(gc));
+	menu = info->blist_node_menu ?
+		info->blist_node_menu(PURPLE_BLIST_NODE(buddy)) : NULL;
+	for (l = menu; l; l = l->next) {
+		PurpleMenuAction *act = l->data;
+
+		fprintf(out, "MENU %s\n", act->label);
+		if (!run && *text && strstr(act->label, text))
+			run = act;
+	}
+	fflush(out);
+	if (run && run->callback)
+		((void (*)(PurpleBlistNode *, gpointer))run->callback)(
+			PURPLE_BLIST_NODE(buddy), run->data);
+	for (l = menu; l; l = l->next)
+		purple_menu_action_free(l->data);
+	g_list_free(menu);
+	if (*text && !run)
+		fail_now(cmd, "no menu entry with that label");
+	else
+		continue_ok(cmd, arg);
+}
+
 /* Runs the action of a standard plugin, as Tools > Plugin Actions does:
  * "ID TEXT", no context. Protocol plugins are not in that menu. */
 void cmd_plugin_action(const char *cmd, char *arg)

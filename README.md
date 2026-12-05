@@ -28,6 +28,7 @@ the server archive and shows it in the right conversation, in order, once.
 | HTTP file upload | XEP-0363 | Used for sending files; falls back to SI file transfer when the server has no upload service |
 | Delivery receipts | XEP-0184 | Sent and received; optional notice line, signal `xmpp2-receipt` |
 | Chat markers | XEP-0333 | 1:1 chats: `displayed` is sent when you focus the conversation; signal `xmpp2-marker` |
+| Spam reporting | XEP-0377, XEP-0191 | Buddy menu "Report Spam and Block" and `/spam` in a 1:1 conversation (also for strangers) ask first, then block the contact and, if your server supports it, report them as spam with their last message's id. Servers without reports get a plain block |
 | Message correction | XEP-0308 | Corrections show as a new "corrected:" line; `/correct TEXT` fixes your last message |
 | Account migration from the built-in plugin | | Copies accounts, buddy list and room bookmarks |
 | Displayed sync to other devices | XEP-0490 | Focusing a 1:1 chat or room publishes the newest message as read, so Gajim, Conversations or Dino mark it read too. Outgoing only (Pidgin cannot be told to clear its unread state); account option "Sync read state to other devices" (default on) |

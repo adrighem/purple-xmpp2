@@ -36,6 +36,7 @@ or `have` (inherited, kept).
 | Ad-hoc commands | 0050 | yes | yes | have |
 | In-band registration | 0077 | yes | yes | have |
 | Blocking command | 0191 | yes | yes | have |
+| Spam reporting with block | 0377 | no | yes | done (v0.3: buddy menu, `/spam`; plain block if the server lacks reports) |
 | Ping, entity time, version | 0199, 0202, 0092 | yes | yes | have |
 | User mood, tune, nick | 0107, 0118, 0172 | yes | tune, nick | have |
 | Attention (buzz) | 0224 | yes | no | have |
