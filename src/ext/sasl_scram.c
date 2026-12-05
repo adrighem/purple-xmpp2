@@ -7,7 +7,7 @@
  * Replaces the inherited auth_scram.c: SCRAM-SHA-256-PLUS,
  * SCRAM-SHA-1-PLUS, SCRAM-SHA-256 and SCRAM-SHA-1 (preferred in that
  * order, all above PLAIN), protocol in core/scram.c, tls-server-end-point
- * channel binding (RFC 5929) in core/certbind.c.  ARCHITECTURE 7.11.
+ * channel binding (RFC 5929) in core/certbind.c.  ARCHITECTURE 7.22.
  *
  * auth.c picks the highest-priority mechanism the server lists; all four
  * share scram_start(), which then makes the real choice with what auth.c

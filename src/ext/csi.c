@@ -11,7 +11,7 @@
  * mod_csi_simple).  Decisions are core/csi.c; the presence_update hook
  * runs on every status or idle change and after a XEP-0198 resumption,
  * which re-asserts the state.  The elements are nonzas: sent raw, not
- * counted by stream management.  ARCHITECTURE 7.12.
+ * counted by stream management.  ARCHITECTURE 7.23.
  */
 #include "xmpp2_internal.h"
 

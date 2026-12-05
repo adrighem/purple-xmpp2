@@ -111,7 +111,7 @@ features we keep):
 | `bosh.c` (XEP-0124/0206) | ~1.1k | Niche for a desktop client; Gajim does not do BOSH either. Removing it leaves one transport (TCP+TLS) in `jabber.c`, which the SM reconnect work (M10) needs |
 | `auth_cyrus.c` and every `HAVE_CYRUS_SASL` branch | ~0.7k | Optional dep plus `#ifdef` noise in `jabber.c`, `auth.c`, `jabber.h`. GSSAPI users keep prpl-jabber |
 | `auth_digest_md5.c` | ~0.3k | Obsoleted by RFC 6331; modern servers disable it |
-| `auth_scram.c`, `auth_scram.h` (v0.3) | ~0.7k | Replaced by `ext/sasl_scram.c` and `core/scram.c` (SCRAM-SHA-256, channel binding, stricter parsing; 7.11) |
+| `auth_scram.c`, `auth_scram.h` (v0.3) | ~0.7k | Replaced by `ext/sasl_scram.c` and `core/scram.c` (SCRAM-SHA-256, channel binding, stricter parsing; 7.22) |
 | `win32/`, `Makefile.*` | | Linux-only packaging (deb, rpm, source) |
 
 Kept: core stream, SASL PLAIN, roster, presence,
@@ -157,9 +157,9 @@ src/
     correct_cmd.c       /correct command
     upload.c            XEP-0363 (PurpleXfer glue)
     migrate.c           clone prpl-jabber accounts
-    directtls.c         XEP-0368 SRV lookups and direct TLS connect (7.10)
-    csi.c               XEP-0352 client state indication (7.12)
-    sasl_scram.c        SASL SCRAM mechanisms, replaces auth_scram.c (7.11)
+    directtls.c         XEP-0368 SRV lookups and direct TLS connect (7.21)
+    csi.c               XEP-0352 client state indication (7.23)
+    sasl_scram.c        SASL SCRAM mechanisms, replaces auth_scram.c (7.22)
   core/                 NEW  pure logic: glib + xmlnode.h only, no purple core,
                              no connection, no UI. Unit tested.
     sid.c               XEP-0359 stanza-id (with by check) / origin-id
@@ -232,7 +232,7 @@ typedef struct {
     void (*chat_joined)(JabberStream *js, JabberChat *chat);  /* once per join */
     void (*stream_closing)(JabberStream *js);  /* top of jabber_close() */
     void (*carbons_settled)(JabberStream *js); /* carbons enable answered */
-    gboolean (*connect)(JabberStream *js);     /* TRUE: module connects (7.10) */
+    gboolean (*connect)(JabberStream *js);     /* TRUE: module connects (7.21) */
     void (*stream_features)(JabberStream *js, xmlnode *features); /* each one */
     void (*presence_update)(JabberStream *js); /* status or idle may have changed */
 } X2Ext;
@@ -264,7 +264,7 @@ resumption branch) acts on it. `presence_update` runs in
 which covers status changes, idle changes (`jabber_idle_set()`), the
 initial presence and the presence re-sent after a resumption; it never
 runs before the roster (the function returns early). Both serve XEP-0352
-(7.12).
+(7.23).
 
 Call sites in upstream code (M1): `jabber_stream_new/free`, the disco chain
 in `disco.c` (server info, then a new own bare-JID `disco#info`, then roster),
@@ -979,7 +979,7 @@ the view was rebuilt; a contact that answers without the request caps
 a test hook (`XMPP2_TEST_HOOKS`, `XMPP2_TICKS_TEST_PEER`) sends a line and
 logs the view's text after each update.
 
-### 7.10 Direct TLS via SRV (XEP-0368)
+### 7.21 Direct TLS via SRV (XEP-0368)
 
 `ext/directtls.c` implements the `connect` hook (5). It acts only when no
 connect server is configured, "Use old-style SSL" is off, libpurple has SSL
@@ -1021,7 +1021,7 @@ Test hook (`-DXMPP2_TEST_HOOKS=ON`): `XMPP2_TEST_SRV` replaces both SRV
 answers (`tls|tcp:HOST:PORT:PRIORITY:WEIGHT`, comma separated;
 `integration-directtls` against Prosody's `c2s_direct_tls_ports`).
 
-### 7.11 SASL SCRAM: SHA-256 and channel binding (RFC 7677, RFC 5929, XEP-0440)
+### 7.22 SASL SCRAM: SHA-256 and channel binding (RFC 7677, RFC 5929, XEP-0440)
 
 `ext/sasl_scram.c` provides `jabber_auth_get_scram_mechs()` (declared in
 the inherited `auth.h`, so `auth.c` is untouched) and replaces the
@@ -1094,7 +1094,7 @@ password. The `-PLUS` path itself is covered by the unit tests and by a
 check that the NSS export of a certificate decodes to the DER whose
 SHA-256 equals libpurple's fingerprint.
 
-### 7.12 Client state indication (XEP-0352)
+### 7.23 Client state indication (XEP-0352)
 
 `ext/csi.c`, account option `csi` ("Tell server when idle (save
 bandwidth)", default on). `stream_features` notes
@@ -1143,15 +1143,15 @@ never sent before the roster (the hook only runs while connected).
 - Receipts only to roster contacts with subscription, never for MAM/carbons.
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.
-- SCRAM (7.11): server nonce must extend the client nonce; iteration
+- SCRAM (7.22): server nonce must extend the client nonce; iteration
   count 4096..1,000,000; unknown mandatory extensions and malformed or
   reordered attributes refused; server signature compared in constant
   time and required before `<success/>` is accepted; secrets wiped; `-PLUS`
   only with a verified `tls-server-end-point` value, `y` flag when the
   server lists no `-PLUS`.
-- CSI (7.12): the feature is taken only from our server's stream
+- CSI (7.23): the feature is taken only from our server's stream
   features; nothing from contacts is involved.
-- Direct TLS (7.10): the TLS host (SNI and certificate check) is always the
+- Direct TLS (7.21): the TLS host (SNI and certificate check) is always the
   XMPP domain, never an SRV target; a rejected certificate never falls back
   to another target.
 

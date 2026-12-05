@@ -11,7 +11,7 @@
  * targets in order.  A direct TLS target is a TCP connect to the SRV
  * target followed by purple_ssl_connect_with_host_fd() with the XMPP
  * domain as host: libpurple sends it as SNI and verifies the certificate
- * against it, never against the SRV target name (ARCHITECTURE 7.10, 8).
+ * against it, never against the SRV target name (ARCHITECTURE 7.21, 8).
  * A STARTTLS target goes to the inherited stream code unchanged.  A failed
  * TCP connect or TLS handshake moves on to the next target; a rejected
  * certificate stops (the user or the verifier said no).  When every target

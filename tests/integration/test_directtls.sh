@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 purple-xmpp2 contributors
 #
-# XEP-0368 direct TLS via SRV (PLAN M14.1). No connect server is set, so the
+# XEP-0368 direct TLS via SRV (PLAN M14.12). No connect server is set, so the
 # directtls module resolves; the SRV answers come from the XMPP2_TEST_SRV
 # test hook (Prosody listens for direct TLS on XMPP_C2S_TLS_PORT):
 # 1. direct TLS preferred at equal priority, signed on over TLS;

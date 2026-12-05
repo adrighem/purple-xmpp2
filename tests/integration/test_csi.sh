@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 purple-xmpp2 contributors
 #
-# XEP-0352 client state indication (PLAN M14.3) against Prosody 13
+# XEP-0352 client state indication (PLAN M14.14) against Prosody 13
 # (mod_csi_simple):
 # 1. away sends <inactive/>, available sends <active/>; the server session
 #    shows the state (prosodyctl shell);

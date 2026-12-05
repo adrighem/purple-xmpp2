@@ -7,7 +7,7 @@
  * SCRAM-SHA-1 and SCRAM-SHA-256, with or without channel binding (the
  * caller supplies the GS2 flag and the binding data).  Strict parsing of
  * the server messages, nonce check, iteration count bounds, constant-time
- * verifier comparison, secrets wiped on free (ARCHITECTURE 7.11, 8).
+ * verifier comparison, secrets wiped on free (ARCHITECTURE 7.22, 8).
  * Usernames and passwords come in already SASLprep'ed; the username is
  * escaped ("=" and ",") here.
  */

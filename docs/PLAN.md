@@ -482,10 +482,10 @@ Acceptance:
   `pidgin` and the same `purple-xmpp2` version; `purple-xmpp2` itself has no
   GTK dependency.
 
-## M14.1: Direct TLS via SRV (XEP-0368) (done)
+## M14.12: Direct TLS via SRV (XEP-0368) (done)
 
 `ext/directtls.c` (connect hook) and `core/srvmerge.c`; design in
-ARCHITECTURE 7.10. Account option `direct_tls_srv` (default on).
+ARCHITECTURE 7.21. Account option `direct_tls_srv` (default on).
 
 Acceptance:
 - Without a connect server, `_xmpps-client._tcp` and `_xmpp-client._tcp`
@@ -500,10 +500,10 @@ Acceptance:
 - XEP-0198 resumption reconnects through the same target logic (case 6:
   `drop` on the direct TLS socket, resumed over direct TLS).
 
-## M14.2: SCRAM-SHA-256 and channel binding (done)
+## M14.13: SCRAM-SHA-256 and channel binding (done)
 
 `ext/sasl_scram.c`, `core/scram.c`, `core/certbind.c`; design in
-ARCHITECTURE 7.11. Replaces the inherited `auth_scram.c`.
+ARCHITECTURE 7.22. Replaces the inherited `auth_scram.c`.
 
 Acceptance:
 - RFC 5802 (SHA-1) and RFC 7677 (SHA-256) test vectors pass; channel
@@ -519,9 +519,9 @@ Acceptance:
   peer certificate; libpurple's NSS plugin does not, then GS2 flag `n`),
   no binding offer, wrong password refused (`integration-scram`).
 
-## M14.3: Client state indication (XEP-0352) (done)
+## M14.14: Client state indication (XEP-0352) (done)
 
-`ext/csi.c` and `core/csi.c`; design in ARCHITECTURE 7.12. Account option
+`ext/csi.c` and `core/csi.c`; design in ARCHITECTURE 7.23. Account option
 `csi` (default on).
 
 Acceptance:

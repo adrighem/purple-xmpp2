@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 purple-xmpp2 contributors
 #
-# SASL SCRAM (PLAN M14.2) against Prosody 13 over STARTTLS. Channel
+# SASL SCRAM (PLAN M14.13) against Prosody 13 over STARTTLS. Channel
 # binding needs the peer certificate from libpurple's SSL plugin: the GnuTLS
 # plugin gives it, the NSS plugin (Debian, Ubuntu) does not, so the expected
 # mechanism depends on what the first login reports ("can bind: yes|no").

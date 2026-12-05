@@ -108,19 +108,19 @@ default HTTP port + 1).
   `test_mam_muc_bulk.sh` and `test_mam_muc_legacy.sh` (profile `nomam`)
   cover room history (PLAN M4); the state file's `[archive <room>]`
   section holds the room cursor.
-- `test_directtls.sh` (PLAN M14.1) clears the connect server
+- `test_directtls.sh` (PLAN M14.12) clears the connect server
   (`--pref s:connect_server=`) so the XEP-0368 module resolves, and feeds
   it SRV answers through the `XMPP2_TEST_SRV` hook
   (`tls|tcp:HOST:PORT:PRIORITY:WEIGHT,...`, needs `-DXMPP2_TEST_HOOKS=ON`):
   direct TLS preferred, fallback after a dead port and after a failed
   handshake, certificate checked against the domain, option off, and a
   XEP-0198 resumption after `drop` (port option set to the direct TLS port).
-- `test_scram.sh` (PLAN M14.2) restarts the server with the profiles
+- `test_scram.sh` (PLAN M14.13) restarts the server with the profiles
   `sha1` and `sha1,cb` and checks the chosen SASL mechanism and GS2 flag
   (`xmpp2-sasl` debug lines) and the verified server signature. Whether
   `-PLUS` is expected depends on the first login's "can bind" line (the
   NSS SSL plugin exposes no peer certificate).
-- `test_csi.sh` (PLAN M14.3) drives `status` and `idle`, follows the
+- `test_csi.sh` (PLAN M14.14) drives `status` and `idle`, follows the
   `xmpp2-csi` debug lines (harness `--debug` in the background) and reads
   the session's CSI state from Prosody with `prosodyctl shell`; `drop`
   checks the re-sent state after a resumption.
