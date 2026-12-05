@@ -63,6 +63,12 @@ x2_msgref_snippet(const char *text, guint max_cp)
 	return g_string_free(out, FALSE);
 }
 
+char *
+x2_msgref_clean_name(const char *name)
+{
+	return name != NULL ? x2_msgref_snippet(name, X2_MSGREF_NAME_CP) : NULL;
+}
+
 /* ---- XEP-0444 reactions ---- */
 
 gboolean

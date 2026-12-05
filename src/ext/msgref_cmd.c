@@ -93,7 +93,8 @@ show_own_reactions(JabberStream *js, const char *peer, const char *target,
 	set = x2_reactions_canonical(&r);
 	/* so that the same set from another device of ours stays silent */
 	x2_reactlog_update(st->reactions, peer, target, me, time(NULL), set);
-	if (cs != NULL && x2_corrlog_info(cs->log, peer, target, &info) &&
+	if (cs != NULL &&
+	    x2_corrlog_info_ref(cs->log, peer, FALSE, target, &info) &&
 	    info.text != NULL)
 		quote = x2_msgref_snippet(info.text, X2_MSGREF_QUOTE_CP);
 	joined = g_strjoinv("", (char **)emojis);
@@ -162,12 +163,16 @@ show_own_retraction(JabberStream *js, const char *peer, const char *id)
 {
 	X2CorrectState *cs = x2_correct_state(js);
 	X2CorrInfo info = { NULL, NULL };
-	char *quote = NULL, *text;
+	char *quote = NULL, *text, *me = jabber_id_get_bare_jid(js->user);
 
-	/* so that a copy from the archive stays silent */
-	if (!x2_msgref_retraction_is_new(js, peer, id))
+	/* so that a copy from the archive stays silent (it is by our bare JID,
+	 * see x2_correct_sender()) */
+	if (!x2_msgref_retraction_is_new(js, peer, id, me)) {
+		g_free(me);
 		return;
-	if (cs != NULL && x2_corrlog_info(cs->log, peer, id, &info) &&
+	}
+	g_free(me);
+	if (cs != NULL && x2_corrlog_info_ref(cs->log, peer, FALSE, id, &info) &&
 	    info.text != NULL)
 		quote = x2_msgref_snippet(info.text, X2_MSGREF_QUOTE_CP);
 	text = x2_msgref_text_retract(NULL, TRUE, quote);

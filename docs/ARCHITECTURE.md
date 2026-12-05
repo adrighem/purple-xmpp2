@@ -1171,6 +1171,34 @@ with a body, under each id the message can be referred to by (`id`,
 `origin-id`, trusted `stanza-id`), without replacing the author table.
 Corrections are not recorded as originals.
 
+Key spaces and caps of the log (`core/corrlog.c`): the ids the sender of a
+message chose (`id`, `origin-id`, what corrections refer to) and the trusted
+stanza-ids stamped by the archive or the room are different key spaces (a
+stanza-id key starts with a line feed, which no peer JID and so no client id
+can imitate), because "the first entry of a key stands": otherwise an
+occupant could name its own message after a stanza-id it expects, and take
+the authorship of that message for reactions and retractions. A reference in
+a room (reaction, retraction, moderation, reply) looks only at the stanza-id
+space; in 1:1 it looks at the peer's own ids first and then at the
+stanza-ids of our own server. An id longer than 256 bytes
+(`X2_CORRLOG_ID_MAX`) is not recorded and never found, so a hostile id
+cannot make the log hold megabytes per entry.
+
+The names shown in the notices (a nick, a contact alias, a moderator) are
+cleaned like the quotes (`x2_msgref_clean_name()`: control characters and
+line breaks become a space, bidi overrides are dropped, cut after 64 code
+points), because a nick is the choice of any occupant and an override could
+reorder the text around it.
+
+Privacy: the module consumes reactions and retractions before
+`serv_got_im()`, so neither libpurple's privacy check nor the
+`receiving-im-msg` signal ever ran for them. The notice of a 1:1 peer that
+`purple_privacy_check()` refuses is dropped, and a conversation is created
+only for a contact of the buddy list: for a stranger, a room occupant or a
+denied JID the line goes into the conversation that exists, or is dropped
+with a debug message, so nobody can open a window by sending a reaction.
+Messages of type `headline` are not handled by the module at all.
+
 Ordering with the catch-up: a live message that arrives while the account
 archive is syncing is queued by `mam` (6, step 3) and shown after the
 catch-up. A bodyless message that `x2_msg_keeps_order()` accepts (a valid
@@ -1248,9 +1276,13 @@ a retraction). The experimental forms (`urn:xmpp:fasten:0` apply-to with
   message"), the moderator is the resource of `by` when `by` is in this
   room (else "a moderator"), the reason is cut to 120 code points.
 
-The notice for a message is shown once (a bounded set of 1024
-conversation/id pairs), so the live copy, a carbon and the archive copy do
-not repeat it. All names, quotes and reasons are escaped.
+The notice for a message is shown once per retracting sender (a bounded set
+of 1024 conversation/id/sender triples), so the live copy, a carbon and the
+archive copy do not repeat it. The sender is part of the key because a
+retraction of an original that was never logged cannot be checked: a forged
+one by another occupant must not use up the notice of the genuine author's
+later retraction of the same id (a moderation, the room's own act, is keyed
+without a sender). All names, quotes and reasons are escaped.
 
 Send. `/retract` takes back our newest message of the conversation: in 1:1
 the message's id (also its origin-id, as we send them alike), in a room the
@@ -1776,10 +1808,18 @@ never sent before the roster (the hook only runs while connected).
 - Retraction: only the author of the original (same conversation, same
   sender identity) may retract; a moderation counts only from the bare JID
   of the room it is in (7.14). A fallback body of a retraction is never
-  shown.
+  shown. The notice is deduplicated per retracting sender, so a forged
+  retraction of an unseen id does not hide the genuine one.
 - Replies: the quoted message is looked up only in the conversation the
   reply came in; the quote is plain text in the body (escaped on delivery)
   and the fallback is cut only by valid ranges (7.12, 7.15).
+- Message log (7.13): client chosen ids and trusted stanza-ids are separate
+  key spaces (no pre-claiming of a stanza-id), ids over 256 bytes are not
+  logged, names shown in notices are cleaned of control and bidi characters.
+- Notices of consumed references (7.13): never create a conversation for a
+  non-roster sender, drop them for a peer `purple_privacy_check()` refuses,
+  and skip `headline` messages: they bypass `serv_got_im()` and with it the
+  privacy checks.
 - Reactions: the reaction target is looked up only in the conversation the
   message came in; the set is keyed by sender identity (occupant-id only
   from a room that advertises it, else the full JID). Everything shown

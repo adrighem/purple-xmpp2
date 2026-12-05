@@ -107,8 +107,11 @@ default HTTP port + 1).
   prints `EV xfer-progress` lines and `xfer-cancel-at BYTES [cancel|
   disconnect|remove]` acts mid-transfer (`tests/integration/harness_cmds_xfer.c`).
 - `test_msgref.sh` covers the message references (reactions, retraction and
-  replies: 1:1, room, `/react`, `/retract`, caps, offline delivery) with `raw` stanzas from the peer and
-  `bind` for the room's stanza-id.
+  replies: 1:1, room, `/react`, `/retract`, caps, offline delivery) with `raw`
+  stanzas from the peer and `bind` for the room's stanza-id; also that a
+  stranger's reaction opens no conversation and that a forged retraction of
+  an unseen id does not hide the genuine one. The log keys and caps are unit
+  tested (`unit-replace`, `unit-msgref_parse`).
 - `test_styling.sh` (PLAN M14.11): peer messages with markup, checked as
   libpurple HTML with the harness' `html=` and `htmleq=` filters (the `EV`
   lines and `text=` have the markup stripped; both keys take the rest of the

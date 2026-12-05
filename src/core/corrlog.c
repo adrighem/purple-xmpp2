@@ -6,6 +6,8 @@
  */
 #include "corrlog.h"
 
+#include <string.h>
+
 struct _X2CorrLog {
 	guint capacity;
 	GHashTable *authors;   /* "peer\nid" -> sender */
@@ -59,22 +61,32 @@ x2_corrlog_free(X2CorrLog *log)
 	g_free(log);
 }
 
+/*
+ * "peer\nid" for an id the sender chose, "\npeer\nid" for a stanza-id: a
+ * peer is a JID and never starts with a line feed, so no id, whatever its
+ * characters, can reach the other key space.
+ */
 static char *
-make_key(const char *peer, const char *id)
+make_key(const char *peer, const char *id, gboolean sid)
 {
-	return g_strconcat(peer, "\n", id, NULL);
+	if (strlen(id) > X2_CORRLOG_ID_MAX)
+		return NULL;
+	return sid ? g_strconcat("\n", peer, "\n", id, NULL)
+	           : g_strconcat(peer, "\n", id, NULL);
 }
 
-void
-x2_corrlog_record(X2CorrLog *log, const char *peer, const char *id,
-                  const char *sender)
+static void
+record(X2CorrLog *log, const char *peer, const char *id, gboolean sid,
+       const char *sender)
 {
 	char *key;
 
 	g_return_if_fail(log != NULL);
 	g_return_if_fail(peer != NULL && id != NULL && sender != NULL);
 
-	key = make_key(peer, id);
+	key = make_key(peer, id, sid);
+	if (key == NULL)
+		return;
 	if (g_hash_table_contains(log->authors, key)) {
 		/* same id again: the first author stands, a later forger
 		 * cannot take over an id */
@@ -90,9 +102,9 @@ x2_corrlog_record(X2CorrLog *log, const char *peer, const char *id,
 	g_queue_push_tail(&log->order, key);
 }
 
-X2CorrVerdict
-x2_corrlog_check(const X2CorrLog *log, const char *peer, const char *id,
-                 const char *sender)
+static X2CorrVerdict
+check(const X2CorrLog *log, const char *peer, const char *id, gboolean sid,
+      const char *sender)
 {
 	char *key;
 	const char *author;
@@ -101,7 +113,9 @@ x2_corrlog_check(const X2CorrLog *log, const char *peer, const char *id,
 	g_return_val_if_fail(peer != NULL && id != NULL && sender != NULL,
 	                     X2_CORR_UNKNOWN);
 
-	key = make_key(peer, id);
+	key = make_key(peer, id, sid);
+	if (key == NULL)
+		return X2_CORR_UNKNOWN;
 	author = g_hash_table_lookup(log->authors, key);
 	g_free(key);
 	if (author == NULL)
@@ -109,6 +123,124 @@ x2_corrlog_check(const X2CorrLog *log, const char *peer, const char *id,
 	return g_str_equal(author, sender) ? X2_CORR_OK : X2_CORR_MISMATCH;
 }
 
+static void
+set_info(X2CorrLog *log, const char *peer, const char *id, gboolean sid,
+         const char *who, const char *text)
+{
+	char *key;
+	X2CorrInfo *info;
+
+	g_return_if_fail(log != NULL);
+	g_return_if_fail(peer != NULL && id != NULL);
+
+	key = make_key(peer, id, sid);
+	if (key == NULL)
+		return;
+	if (g_hash_table_contains(log->infos, key)) {
+		g_free(key);
+		return;
+	}
+	if (g_hash_table_size(log->infos) >= log->capacity) {
+		char *oldest = g_queue_pop_head(&log->info_order);
+
+		g_hash_table_remove(log->infos, oldest);
+	}
+	info = g_new0(X2CorrInfo, 1);
+	info->who = g_strdup(who);
+	info->text = g_strdup(text);
+	g_hash_table_insert(log->infos, key, info);
+	g_queue_push_tail(&log->info_order, key);
+}
+
+static gboolean
+get_info(const X2CorrLog *log, const char *peer, const char *id, gboolean sid,
+         X2CorrInfo *out)
+{
+	char *key;
+	const X2CorrInfo *info;
+
+	g_return_val_if_fail(log != NULL && out != NULL, FALSE);
+	g_return_val_if_fail(peer != NULL && id != NULL, FALSE);
+
+	key = make_key(peer, id, sid);
+	if (key == NULL)
+		return FALSE;
+	info = g_hash_table_lookup(log->infos, key);
+	g_free(key);
+	if (info == NULL)
+		return FALSE;
+	*out = *info;
+	return TRUE;
+}
+
+void
+x2_corrlog_record(X2CorrLog *log, const char *peer, const char *id,
+                  const char *sender)
+{
+	record(log, peer, id, FALSE, sender);
+}
+
+void
+x2_corrlog_record_sid(X2CorrLog *log, const char *peer, const char *stanza_id,
+                      const char *sender)
+{
+	record(log, peer, stanza_id, TRUE, sender);
+}
+
+X2CorrVerdict
+x2_corrlog_check(const X2CorrLog *log, const char *peer, const char *id,
+                 const char *sender)
+{
+	return check(log, peer, id, FALSE, sender);
+}
+
+X2CorrVerdict
+x2_corrlog_check_ref(const X2CorrLog *log, const char *peer, gboolean room,
+                     const char *id, const char *sender)
+{
+	X2CorrVerdict v = X2_CORR_UNKNOWN;
+
+	if (!room)
+		v = check(log, peer, id, FALSE, sender);
+	if (v == X2_CORR_UNKNOWN)
+		v = check(log, peer, id, TRUE, sender);
+	return v;
+}
+
+void
+x2_corrlog_set_info(X2CorrLog *log, const char *peer, const char *id,
+                    const char *who, const char *text)
+{
+	set_info(log, peer, id, FALSE, who, text);
+}
+
+void
+x2_corrlog_set_info_sid(X2CorrLog *log, const char *peer,
+                        const char *stanza_id, const char *who,
+                        const char *text)
+{
+	set_info(log, peer, stanza_id, TRUE, who, text);
+}
+
+gboolean
+x2_corrlog_info(const X2CorrLog *log, const char *peer, const char *id,
+                X2CorrInfo *out)
+{
+	return get_info(log, peer, id, FALSE, out);
+}
+
+gboolean
+x2_corrlog_info_ref(const X2CorrLog *log, const char *peer, gboolean room,
+                    const char *id, X2CorrInfo *out)
+{
+	gboolean found = FALSE;
+
+	if (!room)
+		found = get_info(log, peer, id, FALSE, out);
+	if (!found)
+		found = get_info(log, peer, id, TRUE, out);
+	return found;
+}
 void
 x2_corrlog_set_last_sent(X2CorrLog *log, const char *peer, const char *id)
 {
@@ -127,50 +259,4 @@ x2_corrlog_last_sent(const X2CorrLog *log, const char *peer)
 	g_return_val_if_fail(log != NULL && peer != NULL, NULL);
 
 	return g_hash_table_lookup(log->last_sent, peer);
-}
-
-void
-x2_corrlog_set_info(X2CorrLog *log, const char *peer, const char *id,
-                    const char *who, const char *text)
-{
-	char *key;
-	X2CorrInfo *info;
-
-	g_return_if_fail(log != NULL);
-	g_return_if_fail(peer != NULL && id != NULL);
-
-	key = make_key(peer, id);
-	if (g_hash_table_contains(log->infos, key)) {
-		g_free(key);
-		return;
-	}
-	if (g_hash_table_size(log->infos) >= log->capacity) {
-		char *oldest = g_queue_pop_head(&log->info_order);
-
-		g_hash_table_remove(log->infos, oldest);
-	}
-	info = g_new0(X2CorrInfo, 1);
-	info->who = g_strdup(who);
-	info->text = g_strdup(text);
-	g_hash_table_insert(log->infos, key, info);
-	g_queue_push_tail(&log->info_order, key);
-}
-
-gboolean
-x2_corrlog_info(const X2CorrLog *log, const char *peer, const char *id,
-                X2CorrInfo *out)
-{
-	char *key;
-	const X2CorrInfo *info;
-
-	g_return_val_if_fail(log != NULL && out != NULL, FALSE);
-	g_return_val_if_fail(peer != NULL && id != NULL, FALSE);
-
-	key = make_key(peer, id);
-	info = g_hash_table_lookup(log->infos, key);
-	g_free(key);
-	if (info == NULL)
-		return FALSE;
-	*out = *info;
-	return TRUE;
 }

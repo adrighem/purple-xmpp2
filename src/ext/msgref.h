@@ -94,11 +94,15 @@ char *x2_msgref_text_moderated(const char *author, const char *moderator,
 char *x2_msgref_reply_marker(const char *who, const char *quote);
 
 /**
- * Remembers that the message @a id of @a peer was reported as retracted.
+ * Remembers that @a sender retracted the message @a id of @a peer and
+ * that it was reported.  The sender is part of the key: a retraction of an
+ * original we never saw cannot be checked, and a forged one must not use up
+ * the report of the genuine author's later one.  @a sender is NULL for a
+ * moderation, which is the room's own act.
  * @return FALSE if it was reported already (then show nothing).
  */
 gboolean x2_msgref_retraction_is_new(JabberStream *js, const char *peer,
-                                     const char *id);
+                                     const char *id, const char *sender);
 
 /* ---- msgref_retract.c ---- */
 
@@ -121,7 +125,9 @@ void x2_msgref_show_moderation(JabberStream *js, X2CorrLog *log,
 
 /**
  * The name to show for the author of @a m: "You" for what we sent from
- * another device, the nick in a room, else the alias of the contact.
+ * another device, the nick in a room, else the alias of the contact.  Every
+ * name is cleaned with x2_msgref_clean_name(): a nick is the occupant's
+ * choice.
  */
 char *x2_msgref_display_name(JabberStream *js, const X2Msg *m,
                              const char *from);
@@ -129,6 +135,14 @@ char *x2_msgref_display_name(JabberStream *js, const X2Msg *m,
 /**
  * Writes a system line (markup) into the IM conversation @a peer or, for
  * @a groupchat, into the open room; a room that is not open gets none.
+ *
+ * These lines are written for messages the module consumed before
+ * serv_got_im(), so the privacy checks of libpurple never ran for them: a
+ * 1:1 peer that purple_privacy_check() refuses gets no line, and a
+ * conversation is only created for a contact of the buddy list, never for a
+ * stranger (a stranger can then not open a window by sending a reaction).
+ * Otherwise the line goes into the conversation that exists, or is dropped
+ * with a debug message.
  */
 void x2_msgref_notice(JabberStream *js, const char *peer, gboolean groupchat,
                       time_t ts, gboolean delayed, const char *markup);

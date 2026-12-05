@@ -44,6 +44,21 @@
  */
 char *x2_msgref_snippet(const char *text, guint max_cp);
 
+/** Longest name of a sender shown in a notice, in code points. */
+#define X2_MSGREF_NAME_CP 64
+
+/**
+ * A nick, alias or JID for a notice or a quote line: the same cleaning as
+ * x2_msgref_snippet() (control characters and line breaks become a space,
+ * bidi overrides are dropped, trimmed), cut after ::X2_MSGREF_NAME_CP code
+ * points.  A nick comes from any room occupant, so it must not reorder or
+ * hide the text around it.
+ *
+ * @return A newly allocated string, or NULL if nothing printable is left
+ *         (the caller shows a generic name).
+ */
+char *x2_msgref_clean_name(const char *name);
+
 /**
  * TRUE if @a message refers to another message without text of its own to
  * show: it has a valid <reactions/> or a retraction or moderation (the forms

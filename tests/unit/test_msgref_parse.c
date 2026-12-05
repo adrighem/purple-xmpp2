@@ -49,6 +49,33 @@ test_snippet(void)
 	check_snippet(" \n\t ", 10, NULL);
 }
 
+/* Names of room occupants go through the same cleaning as quotes */
+static void
+test_clean_name(void)
+{
+	char *s;
+
+	s = x2_msgref_clean_name("alice");
+	g_assert_cmpstr(s, ==, "alice");
+	g_free(s);
+	/* bidi overrides and controls cannot reorder or hide the notice */
+	s = x2_msgref_clean_name("\xE2\x80\xAE" "evil\xE2\x80\xA9\xE2\x81\xA6" "x\n\r\t y");
+	g_assert_cmpstr(s, ==, "evil x y");
+	g_free(s);
+	s = x2_msgref_clean_name("\xE2\x80\xAE\xE2\x80\xAC");
+	g_assert_null(s);
+	s = x2_msgref_clean_name("   ");
+	g_assert_null(s);
+	g_assert_null(x2_msgref_clean_name(NULL));
+	g_assert_null(x2_msgref_clean_name("ab\xFF"));
+	/* a long nick is cut */
+	s = x2_msgref_clean_name("0123456789012345678901234567890123456789"
+	                         "0123456789012345678901234567890123456789");
+	g_assert_cmpuint(g_utf8_strlen(s, -1), ==, X2_MSGREF_NAME_CP + 1);
+	g_assert_true(g_str_has_suffix(s, "\xE2\x80\xA6"));
+	g_free(s);
+}
+
 static void
 test_snippet_utf8(void)
 {
@@ -613,6 +640,7 @@ main(int argc, char **argv)
 	x2_test_init(&argc, &argv);
 	g_test_add_func("/msgref/snippet", test_snippet);
 	g_test_add_func("/msgref/snippet-utf8", test_snippet_utf8);
+	g_test_add_func("/msgref/clean-name", test_clean_name);
 	g_test_add_func("/msgref/snippet-controls", test_snippet_drops_controls_and_bidi);
 	g_test_add_func("/reactions/valid", test_reaction_valid);
 	g_test_add_func("/reactions/too-long", test_reaction_too_long);

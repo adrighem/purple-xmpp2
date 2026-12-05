@@ -90,7 +90,7 @@ record_ids(X2CorrLog *log, const X2Msg *m, const char *sender)
 	if (origin != NULL)
 		x2_corrlog_record(log, m->peer, origin, sender);
 	if (m->stanza_id != NULL)
-		x2_corrlog_record(log, m->peer, m->stanza_id, sender);
+		x2_corrlog_record_sid(log, m->peer, m->stanza_id, sender);
 	g_free(origin);
 }
 

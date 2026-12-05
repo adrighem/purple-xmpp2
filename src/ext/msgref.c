@@ -183,7 +183,7 @@ note_message(JabberStream *js, X2MsgrefState *st, X2CorrLog *log,
 	if (origin != NULL)
 		x2_corrlog_set_info(log, m->peer, origin, who, excerpt);
 	if (m->stanza_id != NULL)
-		x2_corrlog_set_info(log, m->peer, m->stanza_id, who, excerpt);
+		x2_corrlog_set_info_sid(log, m->peer, m->stanza_id, who, excerpt);
 
 	own = groupchat ? own_room_message(js, from) : m->dir == X2_DIR_OUT;
 	ref = groupchat ? m->stanza_id : (origin ? origin : id);
@@ -236,7 +236,8 @@ show_reactions(JabberStream *js, X2MsgrefState *st, X2CorrLog *log,
 		return;
 	}
 
-	if (x2_corrlog_info(log, m->peer, r->id, &info) && info.text != NULL)
+	if (x2_corrlog_info_ref(log, m->peer, groupchat, r->id, &info) &&
+	    info.text != NULL)
 		quote = x2_msgref_snippet(info.text, X2_MSGREF_QUOTE_CP);
 	for (i = 0; i < r->emojis->len; i++)
 		g_string_append(joined, g_ptr_array_index(r->emojis, i));
@@ -267,7 +268,9 @@ reply_marker(X2CorrLog *log, const X2Msg *m, const X2Reply *r)
 	const char *who = NULL;
 
 	x2_fallback_strip(m->msg, X2_NS_REPLY, &removed);
-	if (x2_corrlog_info(log, m->peer, r->id, &info) && info.text != NULL) {
+	if (x2_corrlog_info_ref(log, m->peer, purple_strequal(
+	        xmlnode_get_attrib(m->msg, "type"), "groupchat"), r->id, &info) &&
+	    info.text != NULL) {
 		who = info.who;
 		quote = x2_msgref_snippet(info.text, X2_MSGREF_QUOTE_CP);
 	} else if (removed != NULL) {
@@ -315,8 +318,10 @@ msgref_inbound(JabberStream *js, X2Msg *m)
 	X2Verdict verdict = X2_PASS;
 	char *sender;
 
+	/* a headline is a notice from a server or a bot, not a conversation
+	 * with a person: nothing in it refers to what somebody wrote */
 	if (st == NULL || cs == NULL || m->peer == NULL ||
-	    purple_strequal(type, "error"))
+	    purple_strequal(type, "error") || purple_strequal(type, "headline"))
 		return X2_PASS;
 
 	sender = x2_correct_sender(js, m);

@@ -14,15 +14,17 @@
 #include "blist.h"
 #include "conversation.h"
 #include "debug.h"
+#include "privacy.h"
 
 #include "core/jid.h"
+#include "core/msgref_parse.h"
 #include "ext/msgref.h"
 #include "jutil.h"
 
 #define DBG "xmpp2-msgref"
 
-char *
-x2_msgref_display_name(JabberStream *js, const X2Msg *m, const char *from)
+static char *
+raw_display_name(JabberStream *js, const X2Msg *m, const char *from)
 {
 	PurpleAccount *account = purple_connection_get_account(js->gc);
 	PurpleBuddy *buddy;
@@ -54,6 +56,16 @@ x2_msgref_display_name(JabberStream *js, const X2Msg *m, const char *from)
 	return name;
 }
 
+char *
+x2_msgref_display_name(JabberStream *js, const X2Msg *m, const char *from)
+{
+	char *raw = raw_display_name(js, m, from);
+	char *name = x2_msgref_clean_name(raw);
+
+	g_free(raw);
+	return name != NULL ? name : g_strdup(_("Somebody"));
+}
+
 void
 x2_msgref_notice(JabberStream *js, const char *peer, gboolean groupchat,
                  time_t ts, gboolean delayed, const char *markup)
@@ -62,6 +74,7 @@ x2_msgref_notice(JabberStream *js, const char *peer, gboolean groupchat,
 	PurpleMessageFlags flags = PURPLE_MESSAGE_SYSTEM |
 	                           (delayed ? PURPLE_MESSAGE_DELAYED : 0);
 	PurpleConversation *conv;
+	char *bare;
 
 	if (groupchat) {
 		JabberID *id = jabber_id_new(peer);
@@ -80,10 +93,24 @@ x2_msgref_notice(JabberStream *js, const char *peer, gboolean groupchat,
 		return;
 	}
 
+	bare = x2_jid_bare(peer);
+	if (bare == NULL || !purple_privacy_check(account, bare)) {
+		purple_debug_info(DBG, "notice for a blocked or unusable peer "
+		                  "dropped\n");
+		g_free(bare);
+		return;
+	}
 	conv = purple_find_conversation_with_account(PURPLE_CONV_TYPE_IM, peer,
 	                                             account);
-	if (conv == NULL)
+	if (conv == NULL && strchr(peer, '/') == NULL &&
+	    purple_find_buddy(account, bare) != NULL)
 		conv = purple_conversation_new(PURPLE_CONV_TYPE_IM, account,
 		                               peer);
+	g_free(bare);
+	if (conv == NULL) {
+		/* a stranger, or a room occupant: no window of their making */
+		purple_debug_info(DBG, "no conversation for a notice, dropped\n");
+		return;
+	}
 	purple_conversation_write(conv, NULL, markup, flags, ts);
 }

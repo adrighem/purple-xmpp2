@@ -239,3 +239,44 @@ SCRIPT
 else
 	echo "SKIP (section): the test room does not advertise $NS_OCC"
 fi
+
+# ---- consumed references and the privacy of the user ----
+
+# 10. A stranger (not in the roster) cannot open a window with a reaction or
+# a retraction: those messages are consumed before libpurple's privacy checks,
+# so the notice is only written into a conversation that exists or, for a
+# contact, may be created. A contact still gets the line.
+peer_bg "$WORK/carol10.log" carol --stay 40 --do "sleep 8" \
+	--do "raw <message to='alice@localhost' type='chat' id='sx1'><reactions xmlns='$NS_R' id='whatever'><reaction>$THUMB</reaction></reactions><store xmlns='urn:xmpp:hints'/></message>" \
+	--do "raw <message to='alice@localhost' type='chat' id='sx2'><retract xmlns='$NS_T' id='whatever'/>$FB<store xmlns='urn:xmpp:hints'/></message>"
+peer_bg "$WORK/bob10.log" bob --stay 40 --do "sleep 12" \
+	--do "raw <message to='alice@localhost' type='chat' id='sx3'><reactions xmlns='$NS_R' id='whatever'><reaction>$PARTY</reaction></reactions><store xmlns='urn:xmpp:hints'/></message>"
+run_harness alice <<SCRIPT
+connect 30
+buddy-add bob@localhost
+expect-ev timeout=30 kind=system conv=bob@localhost text=reacted $PARTY to a message
+no-ev conv=carol@localhost
+no-ev text=retracted a message
+disconnect
+SCRIPT
+pass "a stranger's reaction or retraction opens no conversation, a contact's still shows"
+
+# 11. A forged retraction of a message we never saw must not use up the
+# notice of the genuine author's later retraction of the same id: both are
+# shown, each with its sender.
+ROOM2="m14room2@conference.localhost"
+peer_bg "$WORK/carol11.log" carol --stay 40 --do "join $ROOM2 carolnick" \
+	--do "sleep 14" \
+	--do "raw <message to='$ROOM2' type='groupchat' id='fk1'><retract xmlns='$NS_T' id='unseen-1'/>$FB</message>"
+peer_bg "$WORK/bob11.log" bob --stay 40 --do "join $ROOM2 bobnick" \
+	--do "sleep 18" \
+	--do "raw <message to='$ROOM2' type='groupchat' id='fk2'><retract xmlns='$NS_T' id='unseen-1'/>$FB</message>"
+run_harness alice <<SCRIPT
+connect 30
+join $ROOM2 alicenick
+expect-ev timeout=30 kind=system ctype=chat text=carolnick retracted a message
+expect-ev timeout=30 kind=system ctype=chat text=bobnick retracted a message
+leave $ROOM2
+disconnect
+SCRIPT
+pass "a forged retraction of an unseen id does not hide the genuine one"

@@ -21,7 +21,8 @@
 #define REASON_CP 120
 
 gboolean
-x2_msgref_retraction_is_new(JabberStream *js, const char *peer, const char *id)
+x2_msgref_retraction_is_new(JabberStream *js, const char *peer, const char *id,
+                            const char *sender)
 {
 	X2MsgrefState *st = x2_msgref_state(js);
 	char *key;
@@ -29,7 +30,7 @@ x2_msgref_retraction_is_new(JabberStream *js, const char *peer, const char *id)
 
 	g_return_val_if_fail(st != NULL && peer != NULL && id != NULL, FALSE);
 
-	key = g_strconcat(peer, "\n", id, NULL);
+	key = g_strconcat(peer, "\n", id, "\n", sender ? sender : "", NULL);
 	is_new = x2_dedup_add(st->retracted, key);
 	g_free(key);
 	return is_new;
@@ -45,7 +46,7 @@ moderator_name(const X2Msg *m, const char *by)
 
 	if (id != NULL && id->resource != NULL &&
 	    purple_strequal(room, m->archive))
-		name = g_strdup(id->resource);
+		name = x2_msgref_clean_name(id->resource);
 	g_free(room);
 	jabber_id_free(id);
 	return name;
@@ -70,9 +71,10 @@ x2_msgref_show_moderation(JabberStream *js, X2CorrLog *log, const X2Msg *m,
 		                     from);
 		return;
 	}
-	if (!x2_msgref_retraction_is_new(js, m->peer, t->id))
+	if (!x2_msgref_retraction_is_new(js, m->peer, t->id, NULL))
 		return;
-	if (x2_corrlog_info(log, m->peer, t->id, &info) && info.text != NULL)
+	if (x2_corrlog_info_ref(log, m->peer, TRUE, t->id, &info) &&
+	    info.text != NULL)
 		quote = x2_msgref_snippet(info.text, X2_MSGREF_QUOTE_CP);
 	if (t->reason != NULL)
 		reason = x2_msgref_snippet(t->reason, REASON_CP);
@@ -101,7 +103,7 @@ x2_msgref_show_retraction(JabberStream *js, X2CorrLog *log, const X2Msg *m,
 		                     "itself dropped: not a moderation\n", t->id);
 		return;
 	}
-	v = x2_corrlog_check(log, m->peer, t->id, sender);
+	v = x2_corrlog_check_ref(log, m->peer, groupchat, t->id, sender);
 	if (v == X2_CORR_MISMATCH) {
 		purple_debug_warning(DBG, "retraction of %s by %s in %s dropped: "
 		                     "other author (forged)\n", t->id, sender,
@@ -109,10 +111,12 @@ x2_msgref_show_retraction(JabberStream *js, X2CorrLog *log, const X2Msg *m,
 		return;
 	}
 	/* an original we never saw cannot be checked: say who retracted,
-	 * not what */
-	if (!x2_msgref_retraction_is_new(js, m->peer, t->id))
+	 * not what.  Reported once per sender: a forged retraction of an
+	 * unknown id must not hide the author's own one later. */
+	if (!x2_msgref_retraction_is_new(js, m->peer, t->id, sender))
 		return;
-	if (v == X2_CORR_OK && x2_corrlog_info(log, m->peer, t->id, &info) &&
+	if (v == X2_CORR_OK &&
+	    x2_corrlog_info_ref(log, m->peer, groupchat, t->id, &info) &&
 	    info.text != NULL)
 		quote = x2_msgref_snippet(info.text, X2_MSGREF_QUOTE_CP);
 	who = x2_msgref_display_name(js, m, from);
