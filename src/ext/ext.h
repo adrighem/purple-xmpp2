@@ -94,6 +94,17 @@ typedef struct {
 	 * close paths cancel it.  The first module returning TRUE wins.
 	 */
 	gboolean (*connect)(JabberStream *js);
+	/*
+	 * Every <stream:features/> (before TLS, before and after SASL, and on
+	 * each resumption stream), before the inherited code acts on it.
+	 * Coming from our server, after TLS when TLS is used.
+	 */
+	void (*stream_features)(JabberStream *js, xmlnode *features);
+	/*
+	 * jabber_presence_send() ran while connected: the user's status or
+	 * idle time may have changed (also after a XEP-0198 resumption).
+	 */
+	void (*presence_update)(JabberStream *js);
 } X2Ext;
 
 /* Dispatchers, called from the inherited code. Safe with no modules. */
@@ -115,6 +126,8 @@ void x2_ext_chat_joined(JabberStream *js, JabberChat *chat);
 void x2_ext_stream_closing(JabberStream *js);
 /* TRUE if a module took over connecting (see connect above) */
 gboolean x2_ext_connect(JabberStream *js);
+void x2_ext_stream_features(JabberStream *js, xmlnode *features);
+void x2_ext_presence_update(JabberStream *js);
 
 /**
  * Called by the carbons module once per stream after its <enable/> IQ was

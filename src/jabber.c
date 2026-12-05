@@ -256,6 +256,9 @@ void jabber_stream_features_parse(JabberStream *js, xmlnode *packet)
 	const char *connection_security =
 		purple_account_get_string(account, "connection_security", JABBER_DEFAULT_REQUIRE_TLS);
 
+	/* xmpp2: modules note stream features (XEP-0352 csi) */
+	x2_ext_stream_features(js, packet);
+
 	if (xmlnode_get_child(packet, "starttls")) {
 		if (jabber_process_starttls(js, packet)) {
 			jabber_stream_set_state(js, JABBER_STREAM_INITIALIZING_ENCRYPTION);

@@ -320,6 +320,34 @@ x2_ext_connect(JabberStream *js)
 }
 
 void
+x2_ext_stream_features(JabberStream *js, xmlnode *features)
+{
+	const X2Ext *e;
+
+	g_return_if_fail(js != NULL && features != NULL);
+	if (js->x2 == NULL)
+		return;
+
+	FOR_EACH_EXT(e)
+		if (e->stream_features)
+			e->stream_features(js, features);
+}
+
+void
+x2_ext_presence_update(JabberStream *js)
+{
+	const X2Ext *e;
+
+	g_return_if_fail(js != NULL);
+	if (js->x2 == NULL)
+		return;
+
+	FOR_EACH_EXT(e)
+		if (e->presence_update)
+			e->presence_update(js);
+}
+
+void
 x2_ext_carbons_settled(JabberStream *js)
 {
 	const X2Ext *e;

@@ -231,6 +231,8 @@ typedef struct {
     void (*stream_closing)(JabberStream *js);  /* top of jabber_close() */
     void (*carbons_settled)(JabberStream *js); /* carbons enable answered */
     gboolean (*connect)(JabberStream *js);     /* TRUE: module connects (7.10) */
+    void (*stream_features)(JabberStream *js, xmlnode *features); /* each one */
+    void (*presence_update)(JabberStream *js); /* status or idle may have changed */
 } X2Ext;
 ```
 
@@ -252,6 +254,15 @@ hands the socket or TLS connection to `jabber_login_callback()` /
 `jabber_login_callback_ssl()` (no longer static); pending work lives in
 `js->srv_query_data`, `js->connect_data` or `js->gsc`, which the inherited
 close paths already cancel.
+
+`stream_features` runs at the top of `jabber_stream_features_parse()` for
+every `<stream:features/>`, before the inherited code (and the XEP-0198
+resumption branch) acts on it. `presence_update` runs in
+`jabber_presence_send()` after the presence went out (or was unchanged),
+which covers status changes, idle changes (`jabber_idle_set()`), the
+initial presence and the presence re-sent after a resumption; it never
+runs before the roster (the function returns early). Both serve XEP-0352
+(7.12).
 
 Call sites in upstream code (M1): `jabber_stream_new/free`, the disco chain
 in `disco.c` (server info, then a new own bare-JID `disco#info`, then roster),
