@@ -214,6 +214,16 @@ connected before libpurple registers it, or a failed `g_return_*` check of
 an `x2_`/`jabber_` function).
 Exit 77 means skipped (plugin not built).
 
+`lib.sh` isolates what a test starts from the desktop it runs on: GStreamer
+(initialised by libpurple's core, so by the harness as well as by Pidgin) gets
+an empty plugin path and a private registry, because with the redirected
+`HOME` and `XDG_CACHE_HOME` it would rescan every plugin of the system, with
+`gst-plugin-scanner` respawning, and start-up outlasts the test (the symptom
+was a hung `smoke-pidgin-load` and a Pidgin that never made the migration
+offer). Pidgin runs through `pidgin_xvfb` with `-m`, which keeps it from
+handing over to a Pidgin that already runs on the same
+D-Bus session. Never kill a `pidgin` that is not a child of the test.
+
     tests/smoke/pidgin-load.sh [build/libxmpp2.so]
 
 `tests/smoke/ticks-load.sh` does the same for the ticks plugin (saved as
