@@ -18,6 +18,15 @@ fi
 
 mkdir -p "$SCRATCH"
 
+# GStreamer is initialised by libpurple's core (the harness) and by Pidgin.
+# A test that redirects HOME and XDG_CACHE_HOME has no plugin registry, so
+# GStreamer rescans every plugin of the system, with gst-plugin-scanner
+# respawning on the slow ones, and start-up outlasts the test. The tests need
+# no sound or video: an empty plugin path and a private (empty) registry,
+# exported to everything a test starts.
+export GST_PLUGIN_SYSTEM_PATH_1_0=/nonexistent GST_PLUGIN_PATH_1_0=
+export GST_REGISTRY_1_0="${TMPDIR:-/tmp}/xmpp2-gst-registry-$(id -u).bin"
+
 ensure_venv() {
 	if [[ ! -x "$VENV/bin/python" ]]; then
 		python3 -m venv "$VENV"
@@ -116,11 +125,16 @@ wait_for_line() {
 # killed instead and leave Pidgin writing into CONFDIR. Returns once no
 # Pidgin of CONFDIR is left (fails loud if one survives), so the caller may
 # remove the directory.
+#
+# Isolation from the desktop the test runs on (a developer's own Pidgin is
+# usually running there): GStreamer is isolated for the whole library (see
+# above), and "-m" keeps Pidgin from handing over to a Pidgin that is already
+# running on the same D-Bus session and exiting at once.
 pidgin_xvfb() {
 	local secs="$1" conf="$2" log="$3" pat _
 	timeout "$((secs + 30))" xvfb-run -a \
-		timeout -k 5 "$secs" pidgin -n -d -c "$conf" >"$log" 2>&1 || true
-	pat="^pidgin -n -d -c $conf\$"
+		timeout -k 5 "$secs" pidgin -n -m -d -c "$conf" >"$log" 2>&1 || true
+	pat="^pidgin -n -m -d -c $conf\$"
 	for _ in $(seq 1 50); do
 		pgrep -u "$(id -u)" -f -- "$pat" >/dev/null || return 0
 		sleep 0.1

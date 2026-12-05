@@ -111,9 +111,10 @@ features we keep):
 | `bosh.c` (XEP-0124/0206) | ~1.1k | Niche for a desktop client; Gajim does not do BOSH either. Removing it leaves one transport (TCP+TLS) in `jabber.c`, which the SM reconnect work (M10) needs |
 | `auth_cyrus.c` and every `HAVE_CYRUS_SASL` branch | ~0.7k | Optional dep plus `#ifdef` noise in `jabber.c`, `auth.c`, `jabber.h`. GSSAPI users keep prpl-jabber |
 | `auth_digest_md5.c` | ~0.3k | Obsoleted by RFC 6331; modern servers disable it |
+| `auth_scram.c`, `auth_scram.h` (v0.3) | ~0.7k | Replaced by `ext/sasl_scram.c` and `core/scram.c` (SCRAM-SHA-256, channel binding, stricter parsing; 7.22) |
 | `win32/`, `Makefile.*` | | Linux-only packaging (deb, rpm, source) |
 
-Kept: core stream, SASL PLAIN and SCRAM-SHA-1(-PLUS), roster, presence,
+Kept: core stream, SASL PLAIN, roster, presence,
 MUC, disco, caps, PEP (avatar, mood, tune, nick), vCard, ad-hoc commands,
 in-band registration, XHTML-IM, BoB smileys, attention, ping, blocking
 (XEP-0191), stream management (audited and fixed, see 7.8).
@@ -150,12 +151,32 @@ src/
     mam_muc.c           XEP-0313 rooms: disco before join, history, join
     statefile.c         persistence glue: path, debounce, account-removed
     receipts.c          XEP-0184
-    markers.c           XEP-0333
+    markers.c           XEP-0333, and the focus trigger of mds.c
+    mds.c               XEP-0490 outgoing: state, publication (called from markers.c)
     peerutil.c          caps policy, subscription gate, notice line (receipts, markers)
-    correct.c           XEP-0308 inbound check, marker, outbound hook
+    correct.c           XEP-0308 inbound check, marker, outbound hook, and
+                        the author identity shared with msgref (7.16)
     correct_cmd.c       /correct command
+    msgref.c            XEP-0444 reactions, XEP-0424/0425 retraction and
+                        moderation, XEP-0461 replies: inbound hook,
+                        bookkeeping, outbound hook
+    msgref_retract.c    who may retract or moderate, and the notice (7.14)
+    msgref_text.c       texts of the notices (escaping, gettext)
+    msgref_show.c       notice into a conversation, display names
+    msgref_cmd.c        /react and /retract commands
     upload.c            XEP-0363 (PurpleXfer glue)
+    inlineimg.c         inline images from shared links (policy, queue, show)
+    styling.c           XEP-0393 body_html hook, option, disco feature
+    httpget.c           bounded HTTP GET over libpurple TLS (used by inlineimg)
     migrate.c           clone prpl-jabber accounts
+    selfping.c          XEP-0410 timer, ping, rejoin
+    bookmarks.c         XEP-0402/0048 module: hooks, blist signals, reconcile
+    bookmarks_net.c     bookmark fetch, publish, retract (PEP and private XML)
+    bookmarks_blist.c   bookmarks as PurpleChat nodes
+    spam.c              XEP-0377 reports with XEP-0191 blocks: buddy menu, /spam
+    directtls.c         XEP-0368 SRV lookups and direct TLS connect (7.21)
+    csi.c               XEP-0352 client state indication (7.23)
+    sasl_scram.c        SASL SCRAM mechanisms, replaces auth_scram.c (7.22)
   core/                 NEW  pure logic: glib + xmlnode.h only, no purple core,
                              no connection, no UI. Unit tested.
     sid.c               XEP-0359 stanza-id (with by check) / origin-id
@@ -168,8 +189,27 @@ src/
     store.c             GKeyFile archive state: cursors and key rings
     receipt_parse.c     receipts and markers element parse/build
     replace_parse.c     correction element parse/build, sender identity, marker
-    corrlog.c           bounded (conversation, id) -> author log, last sent id
+    corrlog.c           bounded (conversation, id) -> author log, last sent id,
+                        and (conversation, id) -> display name and text excerpt
+    msgref_parse.c      reactions, retraction/moderation, reply parse/build,
+                        text excerpt for quoting
+    reactlog.c          bounded reaction set per (conversation, message, sender)
+    fallback.c          XEP-0428 fallback ranges: strip them from the body
     upload_proto.c      slot request/response, HTTP PUT request, status line
+    selfping.c          XEP-0410 answer classification, idle timing
+    bookmarks.c         XEP-0402/0048 parse and build, text bounds, publish-options
+    mds_proto.c         XEP-0490 PEP publication with publish-options
+    msg_order.c         bodyless messages that must keep archive order (mam)
+    pep_publish.c       <publish-options/> form shared by bookmarks and MDS
+    spam_proto.c        XEP-0191 <block/> with XEP-0377 <report/> builder
+    http_get.c          GET request, response head, chunked body, redirects
+    http_rx.c           receiver of one GET response (status, caps, end)
+    inline_img.c        image link classifier, magic-byte and size sniffing
+    styling.c           XEP-0393 parser: blocks, spans, escaping
+    srvmerge.c          XEP-0368 merge of direct TLS and STARTTLS SRV answers
+    csi.c               XEP-0352 what to send when (fresh vs resumed session)
+    scram.c             SCRAM-SHA-1/-SHA-256 client messages and checks
+    certbind.c          tls-server-end-point binding from the certificate DER
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
   tickmap.c             pure logic: tick states, glyphs, bounded LRU id map
   tickbuf.c             GtkTextBuffer only: marks, glyph insert, delete-range
@@ -219,13 +259,24 @@ typedef struct {
     void (*session_ready)(JabberStream *js);   /* PURPLE_CONNECTED */
     X2Verdict (*inbound)(JabberStream *js, X2Msg *m);
     void (*outbound)(JabberStream *js, xmlnode *message, X2Out *o);
+    /* libpurple HTML for the body text at delivery (message.c), or NULL */
+    char *(*body_html)(JabberStream *js, xmlnode *msg, const char *text);
     gboolean (*chat_joining)(JabberStream *js, JabberChat *chat); /* TRUE: hold the join */
     void (*chat_join_presence)(JabberStream *js, JabberChat *chat, xmlnode *muc_x);
     void (*chat_joined)(JabberStream *js, JabberChat *chat);  /* once per join */
     void (*stream_closing)(JabberStream *js);  /* top of jabber_close() */
     void (*carbons_settled)(JabberStream *js); /* carbons enable answered */
+    void (*buddy_menu)(JabberStream *js, PurpleBuddy *buddy, GList **menu);
+    gboolean (*connect)(JabberStream *js);     /* TRUE: module connects (7.21) */
+    void (*stream_features)(JabberStream *js, xmlnode *features); /* each one */
+    void (*presence_update)(JabberStream *js); /* status or idle may have changed */
 } X2Ext;
 ```
+
+`buddy_menu` (spam reporting) is dispatched by `x2_ext_buddy_menu()` from the
+end of `jabber_buddy_menu()` in `buddy.c`, the one upstream line of that
+feature: modules append `PurpleMenuAction` items to the context menu of a
+roster buddy.
 
 `stream_closing` (M3) runs first thing in `jabber_close()`, while buddies,
 chats and the connection still exist: the last moment a module can deliver
@@ -237,6 +288,28 @@ server carbons; the MAM module waits for it when the server offers carbons
 and a module named `carbons` is registered (`x2_ext_registered()`), else it
 queries at `session_ready`. If it never comes, the MAM watchdog sends the
 query anyway after 30 s.
+
+`body_html` is asked by `message.c` where it turns a `<body/>` into
+`jm->body`, after the inbound chain has run (so after corrections rewrote the
+text): the first module that returns a string wins, otherwise the text is
+escaped as before. The module owns the escaping of the text it is given.
+
+`connect` runs in `jabber_stream_connect()` when no connect server is
+configured and old-style SSL is off, so also for every XEP-0198 resumption
+attempt. The first module returning TRUE resolves and connects itself and
+hands the socket or TLS connection to `jabber_login_callback()` /
+`jabber_login_callback_ssl()` (no longer static); pending work lives in
+`js->srv_query_data`, `js->connect_data` or `js->gsc`, which the inherited
+close paths already cancel.
+
+`stream_features` runs at the top of `jabber_stream_features_parse()` for
+every `<stream:features/>`, before the inherited code (and the XEP-0198
+resumption branch) acts on it. `presence_update` runs in
+`jabber_presence_send()` after the presence went out (or was unchanged),
+which covers status changes, idle changes (`jabber_idle_set()`), the
+initial presence and the presence re-sent after a resumption; it never
+runs before the roster (the function returns early). Both serve XEP-0352
+(7.23).
 
 Call sites in upstream code (M1): `jabber_stream_new/free`, the disco chain
 in `disco.c` (server info, then a new own bare-JID `disco#info`, then roster),
@@ -330,18 +403,34 @@ Order of the inbound chain (registry order matters and is fixed):
    MUC).
 3. `mam` (dedup and ordering): drop if `key` already seen. If the archive is
    in `SYNCING` and `src` is LIVE or CARBON, queue an `x2_msg_dup()` and
-   return `X2_DEFERRED` (ownership: see above). The
+   return `X2_DEFERRED` (ownership: see above). Bodyless messages pass at once
+   unless `x2_msg_keeps_order()` (`core/msg_order.c`, 7.13) says they refer to
+   queued history. The
    queue is flushed to the UI (with dedup) on `LIVE`, on watchdog expiry and
    on stream teardown: a duplicate beats a lost message.
    An archive result whose key (stanza-id or origin-id) matches an undelayed
    message in the queue is dropped: a message archived after the catch-up
    began but before the server ran the query comes both ways, and the live
    copy is shown as it came, never flagged delayed.
-4. `correction`, `upload`, `receipts`, `markers` (table order): rewrite
+4. `msgref`, `correction`, `upload`, `receipts`, `markers`, `spam`, `inlineimg`
+   (table order; the full table is carbons, receipts-answer, mam, msgref,
+   correct, upload, receipts, markers, migrate, spam, selfping, bookmarks,
+   directtls, csi, styling, inlineimg, and modules without an inbound hook
+   only need their slot):
+   `msgref` consumes messages that only refer to another message (7.13) and
+   rewrites replies; it must stay before `correction`, whose
+   "corrected: " prefix would shift fallback ranges (7.15). Then rewrite
    corrections, consume pure control messages (`<received/>`,
-   `<displayed/>` without body).
+   `<displayed/>` without body). `spam` (7.18) only records the last message
+   per sender for a later report and never changes or consumes a message.
+   `inlineimg` (last in the table, 7.19) never changes or consumes the
+   message either; it only starts a background fetch for a message that all
+   modules before it let through, so the text is delivered as before.
 5. Deliver: `msgctx` calls the upstream handlers in `message.c` with the
-   context. `dir=OUT` writes into the IM conversation for `peer` with
+   context. Where `message.c` turns the `<body/>` into HTML it asks the
+   `body_html` hook (5): XEP-0393 styling (7.20) renders the text as it is
+   after the chain above, so a correction's "corrected: " prefix is already in
+   it. `dir=OUT` writes into the IM conversation for `peer` with
    `PURPLE_MESSAGE_SEND | PURPLE_MESSAGE_REMOTE_SEND`; `dir=IN` keeps the
    existing `serv_got_im`/`serv_got_chat_in` path with `ts` and
    `PURPLE_MESSAGE_DELAYED` when `delayed`. Chat states are ignored unless
@@ -600,7 +689,8 @@ The author is the bare JID in 1:1 and, in a room, the XEP-0421 occupant-id
 when present and the room advertises `urn:xmpp:occupant-id:0` in its
 `disco#info` (cached by `mam_muc.c`, `x2_mam_room_has_occupant_id()`: a room
 that does not advertise it does not strip forged ids), else the full JID
-(room/nick).
+(room/nick). The rule lives in `x2_correct_sender()`, shared with the
+message references (7.16).
 
 Incoming `<replace id=X>` with a body is accepted only if X was recorded in
 the same conversation from the same author. An accepted correction is
@@ -951,6 +1041,773 @@ the view was rebuilt; a contact that answers without the request caps
 a test hook (`XMPP2_TEST_HOOKS`, `XMPP2_TICKS_TEST_PEER`) sends a line and
 logs the view's text after each update.
 
+### 7.10 MUC self-ping (XEP-0410) (implemented)
+
+A room can forget us without telling us (server restart, a session the room
+timed out, a netsplit between our server and a remote room): the user then
+sees a joined room that never delivers anything.  `ext/selfping.c` keeps one
+timer per stream (started at `session_ready`, stopped in `stream_closing` and
+`stream_free`; 30 s tick, 1 s with the test hook) and, per joined room, the
+time of the last stanza from it.  Nothing outside the module changed:
+
+- Traffic: the `jabber-receiving-xmlnode` signal sees every inbound stanza;
+  one whose `from` bare JID is a tracked room (messages, presences, IQ
+  answers) refreshes that room.  A room with traffic is never pinged.
+- Ping: when `core/selfping.c` `x2_selfping_due()` says nothing was heard for
+  the idle interval (600 s, `XMPP2_TEST_SELFPING_SECS` with the test hooks),
+  an `urn:xmpp:ping` IQ goes to our own occupant JID `room@service/nick`.
+  Only fully joined MUC rooms (`chat->muc`, `chat->joined > 0`, not left)
+  are judged.  The IQ id is kept in a per-stream table.
+- Answer: the `jabber-receiving-iq` signal, which runs before the callback
+  table, hands the answer to `x2_selfping_classify()`, which needs the
+  answer's `from`: the inherited IQ code refuses a reply from another entity
+  than the one asked, and XEP-0410 wants exactly that case judged (a room
+  or service may answer for the occupant; Prosody 13 answers
+  `not-acceptable` from the occupant JID itself).  Result: joined.  Error from the occupant JID: service-unavailable
+  and feature-not-implemented mean joined, not-acceptable and item-not-found
+  mean lost, anything else (remote-server-not-found, remote-server-timeout,
+  ...) is inconclusive.  Error from the room's bare JID or its service
+  domain: lost.  Any other sender: ignored (the IQ stays unconsumed).  A ping
+  without an answer in 30 s is dropped and asked again after another idle
+  interval; an inconclusive answer waits just as long.
+- Lost: the module resets `chat->joined`, clears the roster and sends the join
+  presence again with `jabber_chat_send_join()`, so the stored components
+  (nick, password) apply and the `chat_joined` hook runs once more.  The room
+  archive catch-up (7.2) hangs off that hook and fills the gap.  When the
+  room confirms (self-presence 110, within two minutes) one system notice
+  "Rejoined room after a lost connection" is written.  If the join fails the
+  inherited error path shows the error as for any failed join, and the room
+  is not pinged again until the user joins it.
+- SM resumption: while `js->transport_down` the idle clocks are held at
+  "now", so a long outage never causes an immediate ping on return.
+- Leaving a room needs no cleanup call: every tick drops state of rooms that
+  are no longer in `js->chats` or are marked left.
+
+### 7.11 Room bookmarks (XEP-0402, XEP-0048) (implemented)
+
+The saved chats (`PurpleChat`) of an account are its bookmarks: components
+`room`, `server`, `handle` (nick) and `password`, the chat alias as the name,
+and Pidgin's `gtk-autojoin` node setting as the auto-join flag (the UI shows
+it; Pidgin joins such chats at sign-on).  A chat the sync created or
+published carries the node setting `xmpp2-bookmark`.  Option
+`bookmarks_sync` (default on) switches the module off, `bookmarks_group`
+names the group for new chats.
+
+- Mode: at `session_ready` the account's PEP service decides (`pubsub/pep`
+  identity or the `urn:xmpp:bookmarks:1#compat` feature in the account
+  disco#info, which Prosody puts on the bare JID, not on the domain).  With PEP the
+  node `urn:xmpp:bookmarks:1` is fetched (all items).  `item-not-found` with
+  compat means no bookmarks yet; without compat the XEP-0048 storage is read
+  once (`jabber:iq:private`, `storage:bookmarks`) and used instead if it holds
+  bookmarks, otherwise the PEP node is used.  Without PEP, or on any other
+  error, the private storage is used; if that fails too, nothing is synced.
+- `known` (room JID to bookmark) mirrors the server: fetched, notified or
+  published.  Local chats are compared with it: a chat that differs from
+  `known` (or is absent) is published, so the notification that echoes our
+  own publish, equal to `known`, publishes nothing.  The first fetch applies
+  server data to the list (the server wins; fields the bookmark does not
+  carry are kept), removes chats marked `xmpp2-bookmark` whose bookmark is
+  gone, joins auto-join rooms not yet in `js->chats` (so Pidgin's own
+  sign-on auto-join is never doubled), and only then starts publishing.
+- Live: `urn:xmpp:bookmarks:1+notify` is added to the caps by
+  `jabber_pep_register_handler()`.  Events add, update or (retract) remove
+  chats; a room is auto-joined on an event only when it is new or its flag
+  turned on, so renaming a bookmark never re-joins a room the user left.
+- Local to server: libpurple's `blist-node-added`, `blist-node-aliased` and
+  `blist-node-removed` signals (connected on the first stream, handle of the
+  module) schedule a comparison one second later (Pidgin sets the auto-join
+  flag after it adds the chat) or retract at once on removal; libpurple has no
+  signal for node settings and for edited chat components, so a 30 s
+  comparison catches those.  Our own blist changes (`applying`) are never
+  published back.  The signals are ignored for accounts that are no longer in
+  the account list (deleting an account removes its chats; that must not
+  retract bookmarks).  Closing the stream runs one last comparison.
+- Passwords: a bookmark is stored in the clear on the server, readable by the
+  PEP access list (whitelist) or, for XEP-0048, as private XML. A room
+  password that was typed here is therefore never published
+  (`x2_bookmark_limit_password()`): a published bookmark carries the password
+  the server already had for that room (put there by another client, kept as
+  it is and not overwritten), or none. A password in a bookmark from the
+  server is applied to the local chat, so the other client's rooms still
+  join. The comparison with `known` uses the same limited bookmark, so a
+  local password does not make every comparison publish.
+- XEP-0402 publish: `<publish node='urn:xmpp:bookmarks:1'>` with item id = room
+  JID and a `<conference/>` (name, autojoin, `<nick/>`, `<password/>` only if
+  the server had one, kept `<extensions/>` of the original), plus `<publish-options/>`:
+  `pubsub#persist_items=true`, `pubsub#max_items=max`,
+  `pubsub#send_last_published_item=never`, `pubsub#access_model=whitelist`.
+  Removal is `<retract notify='true'>`.  A publish error is logged and the
+  bookmark is tried again at the next comparison, at most three errors per
+  session.
+- XEP-0048: the last fetched `<storage/>` is kept; a bookmark replaces or adds
+  its `<conference/>` there, a removal drops it, other children (`<url/>`,
+  foreign conferences) stay, and the whole storage is written back.
+- Migration (10): `x2_migrate_copy_blist()` copies chats and the auto-join
+  flag but not `xmpp2-bookmark`: the clone's chats are plain local chats,
+  merged with the server's bookmarks at the clone's first login and
+  published if the server lacks them.
+
+### 7.12 Fallback Indication (XEP-0428) (`core/fallback.c`)
+
+Helper for the message-reference features (replies, retractions, 7.13 to
+7.15). `x2_fallback_strip(message, for_ns, &removed)` removes the text that
+`<fallback xmlns='urn:xmpp:fallback:0' for='NS'/>` marks in the first
+`<body/>`: `<body start='S' end='E'/>` children give ranges in Unicode code
+points (XEP-0426: S included, E excluded), a `<body/>` child without
+attributes or a `<fallback/>` without children marks the whole body, a
+missing start is 0 and a missing end the end of the body. Overlapping
+ranges merge; fallbacks for other extensions are left alone, so a reply
+fallback never hides a retraction notice or the other way round.
+
+Safety: a range that is not a plain decimal number, has start > end or
+reaches past the end of the body is ignored (nothing is cut for it), and a
+body that is not valid UTF-8 is never cut. A sender can thus only hide text
+of its own message, never produce a half character. After a strip the
+XHTML-IM alternative is dropped, since it would be shown instead of the
+plain text and still contain the fallback. `<subject/>` ranges are ignored
+(the subject is the room topic). The removed text is returned so a reply
+can still quote it; `x2_fallback_set_body()` replaces the body text the same
+way. Marking is linear in the body: a code point is marked once (a skip
+table leads to the next unmarked one), so any number of overlapping ranges
+costs O(body + ranges) and not their product (200,000 ranges over a 400,000
+character body took a second of `memset`). Unit tests:
+`tests/unit/test_fallback.c` (UTF-8, combining marks, overlaps, invalid
+ranges and numbers, a timed hostile stanza).
+
+### 7.13 Message reactions (XEP-0444)
+
+Module `msgref` (`ext/msgref.c`), in the inbound chain after `mam` (so live,
+carbon and archive copies are deduplicated before it sees them) and before
+`correction`. It shares the `corrlog` of `correction` (`x2_correct_state()`)
+and adds to it the display name and a 120 code point excerpt of every message
+with a body, under each id the message can be referred to by (`id`,
+`origin-id`, trusted `stanza-id`), without replacing the author table.
+Corrections are not recorded as originals.
+
+Key spaces and caps of the log (`core/corrlog.c`): the ids the sender of a
+message chose (`id`, `origin-id`, what corrections refer to) and the trusted
+stanza-ids stamped by the archive or the room are different key spaces (a
+stanza-id key starts with a line feed, which no peer JID and so no client id
+can imitate), because "the first entry of a key stands": otherwise an
+occupant could name its own message after a stanza-id it expects, and take
+the authorship of that message for reactions and retractions. A reference in
+a room (reaction, retraction, moderation, reply) looks only at the stanza-id
+space; in 1:1 it looks at the peer's own ids first and then at the
+stanza-ids of our own server. An id longer than 256 bytes
+(`X2_CORRLOG_ID_MAX`) is not recorded and never found, so a hostile id
+cannot make the log hold megabytes per entry.
+
+The names shown in the notices (a nick, a contact alias, a moderator) are
+cleaned like the quotes (`x2_msgref_clean_name()`: control characters and
+line breaks become a space, bidi overrides are dropped, cut after 64 code
+points), because a nick is the choice of any occupant and an override could
+reorder the text around it.
+
+Privacy: the module consumes reactions and retractions before
+`serv_got_im()`, so neither libpurple's privacy check nor the
+`receiving-im-msg` signal ever ran for them. The notice of a 1:1 peer that
+`purple_privacy_check()` refuses is dropped, and a conversation is created
+only for a contact of the buddy list: for a stranger, a room occupant or a
+denied JID the line goes into the conversation that exists, or is dropped
+with a debug message, so nobody can open a window by sending a reaction.
+Messages of type `headline` are not handled by the module at all.
+
+Ordering with the catch-up: a live message that arrives while the account
+archive is syncing is queued by `mam` (6, step 3) and shown after the
+catch-up. A bodyless message that `x2_msg_keeps_order()` accepts (a valid
+`<reactions/>`, a retraction or a moderation) is queued like one with a body; other bodyless messages (chat states, receipts, markers) still pass at
+once. `core/msg_order.c` is the only place that names these kinds (it asks
+`x2_msgref_is_reference()`), so `mam` does not depend on `msgref`; a new kind
+that must keep its order is added there. Otherwise an offline reaction would be handled before the message it
+refers to (still in the queue), and shown as "to a message" without the quote.
+
+Receive. A message with a `<reactions id=X>` is consumed whether or not it
+has a body (some clients add a fallback body). Each `<reaction>` must pass a
+cheap emoji guard (valid UTF-8, at most 64 bytes, no control or white space
+characters, no ASCII letters, so keycaps pass), repeats are dropped, at
+most 16 are kept. `X` is looked up in the log of the same conversation: in a
+room it is the stanza-id stamped by the room (only trusted stanza-ids are
+logged), in 1:1 the origin-id or id. The sender identity is the one used for
+corrections (`x2_replace_sender()`): bare JID in 1:1, occupant-id (only from a
+room that advertises `urn:xmpp:occupant-id:0`) or full JID in a room, so a
+set survives a nick change.
+
+The reaction set is the full set of that sender and replaces the previous
+one (`core/reactlog.c`, 2048 entries): the same set again, e.g. the second
+device or the archive copy of a live one, is silent; a set older than the one
+accepted (delayed archive copy) is ignored. A new set is written as a system
+line into the conversation of the message (the IM, the open room), logged
+like a message, with the time of the reaction: "Alice reacted 👍 to: “quote
+of the original…”" (or "to a message" when the original is not in the log),
+and "You reacted…" for what we sent from another device (carbon or archive,
+`dir == OUT`). An empty set is shown as "Alice removed their reactions to:
+…", unless it repeats an earlier empty set. A reaction in a room needs a
+sender nick; one from the room itself is dropped. Dedup with MAM is the
+`mam` module's: a consumed message still has its key remembered.
+
+Send. `/react EMOJI...` (`ext/msgref_cmd.c`, IM and room) sets our reaction
+set on the newest message that came in the conversation from somebody else
+(the room's stanza-id in a group chat, so a message of a room that stamps none
+cannot be reacted to; origin-id or id in 1:1); emoji are separated by spaces,
+`/react` alone takes ours back. The message is built by
+`x2_reactions_new_message()`, gets an id and origin-id from
+`x2_msg_prepare_outgoing()`, a `<store/>` hint in 1:1, and is sent. In 1:1 the
+line is written at once and the message is remembered for the archive dedup
+(`x2_mam_note_sent()`: a bodyless message is not covered by the mam outbound
+hook); a room echoes our reaction and the echo writes the line. The module
+advertises `urn:xmpp:reactions:0` because it can send them.
+
+### 7.14 Message retraction (XEP-0424) and moderation (XEP-0425)
+
+Same module and hook as 7.13. libpurple cannot delete a line that was
+written, so a retraction is a notice, never a removal.
+
+Receive. A message with `<retract xmlns='urn:xmpp:message-retract:1' id=X/>`
+is consumed; its body is the XEP-0428 fallback for clients that do not know
+retractions and is never shown (a `<replace/>` in it is ignored: it is only
+a retraction). The experimental forms (`urn:xmpp:fasten:0` apply-to with
+`urn:xmpp:message-retract:0` / `urn:xmpp:message-moderate:0`) are read too.
+
+- By the author: accepted if `X` was logged in the same conversation from
+  the same author as the retraction's sender: bare JID in 1:1, in a room
+  occupant-id (7.16) else full JID, the rule of corrections (7.6). Notice:
+  "Alice retracted a message: “quote…”" ("You retracted…" for our other
+  device). Another author in the conversation: dropped (consumed, a warning
+  in `xmpp2-msgref`), no notice. An original that was never logged (older
+  than the session, or another conversation) cannot be checked: the notice
+  names the retracting sender only ("Alice retracted a message"), never text.
+  In a room the sender must be an occupant: a retraction from the bare room
+  JID that is not a moderation is dropped. `X` is the room's stanza-id in a
+  room (only trusted ones are logged) and the origin-id or id in 1:1.
+- By a moderator (a `<moderated xmlns='urn:xmpp:message-moderate:1' by=.../>`
+  child, XEP-0425): accepted only if the message is `type='groupchat'` and
+  its `from` is exactly the bare JID of the room (`X2Msg::archive`): the
+  room announces a moderation itself, an occupant's `room/nick` is not the
+  room. Anything else is dropped with a warning, also a moderation in 1:1.
+  Notice: "Message from Alice removed by moderator Bob (reason): “quote…”".
+  The author's name and the quote come from the log (without them: "a
+  message"), the moderator is the resource of `by` when `by` is in this
+  room (else "a moderator"), the reason is cut to 120 code points.
+
+The notice for a message is shown once per retracting sender (a bounded set
+of 1024 conversation/id/sender triples), so the live copy, a carbon and the
+archive copy do not repeat it. The sender is part of the key because a
+retraction of an original that was never logged cannot be checked: a forged
+one by another occupant must not use up the notice of the genuine author's
+later retraction of the same id (a moderation, the room's own act, is keyed
+without a sender). All names, quotes and reasons are escaped.
+
+Send. `/retract` takes back our newest message of the conversation: in 1:1
+the message's id (also its origin-id, as we send them alike), in a room the
+stanza-id learned from the room's echo of that message (the outbound hook
+remembers its origin-id, the echo carries it with the stanza-id), so it works
+for messages sent in this session and echoed by the room. A correction is
+not an original: the retraction names the first message (XEP-0424). The
+message carries the retract element, `<fallback for=...>` without children
+(whole body) with the body "/me retracted a previous message, but it's
+unsupported by your client.", and a `<store/>` hint in 1:1. It gets an id and
+origin-id directly, not through `x2_msg_prepare_outgoing()`: the outbound
+hooks are for what the user wrote (the fallback must not become the next
+`/correct` target, ask for a receipt, or emit the tick signal). Advertises
+`urn:xmpp:message-retract:1` and `urn:xmpp:fallback:0`. Sending a moderation
+(the XEP-0425 IQ) is not implemented.
+
+### 7.15 Message replies (XEP-0461)
+
+Same module and hook as 7.13, receive only. A message with `<reply id=X
+to=.../>` keeps its body and gets a clean quote:
+
+1. The fallback for `urn:xmpp:reply:0` is cut from the body (`x2_fallback_strip()`,
+   7.12); the removed text is kept. Fallbacks for other extensions stay.
+2. What the reply refers to is looked up by `X` in the log of the same
+   conversation (the room's stanza-id in a room, origin-id or id in 1:1): its
+   author as shown ("You" for our own messages, the nick in a room) and the
+   start of its text (60 code points, one line). Without a log entry the
+   quote is taken from the removed fallback text (">" markers and an
+   "Anna wrote:" line removed), without a name; without either nothing is
+   added, so a reply to a message we never saw is shown as the plain text.
+3. The line `↪ Alice: “quote…”` and a newline are put before the text; the
+   XHTML-IM alternative is dropped (it would be shown instead and holds the
+   fallback). Both are plain text in `<body/>`, which the delivery code
+   escapes, so nothing of the quoted message can become markup.
+
+The reply module sits before `correction`: its "corrected: " prefix would
+otherwise shift the fallback ranges, and a corrected reply reads
+"corrected: ↪ Alice: “quote”…". The log keeps the reply's own text (without
+the quote) for later quotes and reactions. The quote never comes from
+another conversation: an id that is not in the conversation of the reply
+gets no log quote. A fallback with an invalid range is left in the text (7.12).
+
+Sending replies is not implemented (libpurple has no UI to pick a message),
+so `urn:xmpp:reply:0` is not advertised; `urn:xmpp:fallback:0` is, since
+fallbacks are understood.
+
+### 7.16 Occupant id (XEP-0421) as the identity of a reference
+
+Every check "was this written by the same person" in a room uses one
+function, `x2_correct_sender()` (`ext/correct.c`): corrections (7.6),
+retractions (7.14) and the reaction sets (7.13). In 1:1 it is the bare JID.
+In a room it is `occ:<occupant-id>` when the message carries
+`<occupant-id xmlns='urn:xmpp:occupant-id:0'/>` and the room advertises
+`urn:xmpp:occupant-id:0` in its `disco#info`, else the full JID `room/nick`.
+
+- Why the room must advertise it: only a room that implements XEP-0421
+  strips an `<occupant-id/>` an occupant adds to its own message. Without
+  that advertisement any occupant could claim another's id, so the element is
+  ignored and the nick decides. The disco result is the one `mam_muc.c` asks
+  before every join (`x2_mam_room_has_occupant_id()`); for an unknown room the
+  nick is used.
+- What it buys: the same occupant keeps its identity across a nick change,
+  so it can still correct, retract and replace its reactions, and somebody
+  who takes over an old nick is not taken for the author.
+- Conservative where the two identities meet: an original recorded under a
+  nick (written before the room stamped ids, or from a room that stamped
+  none) is not matched by a later message with an occupant-id, and the other
+  way round. The result is a refused correction or retraction, never an
+  accepted forged one.
+- A moderation does not depend on it: it is accepted from the bare room JID
+  only (7.14); the moderator's occupant-id in `<moderated/>` is not used.
+
+### 7.17 Displayed synchronization (XEP-0490), outgoing half (implemented)
+
+Helper `ext/mds.c`, called from `ext/markers.c`; no registry entry of its
+own (the state lives in the markers module's per-stream data, the module
+hooks `server_info`, `account_options` and `inbound` of markers.c just
+forward). The incoming half is out of scope: libpurple 2 has no API for a
+prpl to clear the unread state of a conversation, so a `displayed` item
+published by another device cannot mark anything read in Pidgin.
+
+State: per conversation (bare contact JID, bare room JID, never a MUC
+private message: `x2_mds_note()` skips senders with a resource and
+`x2_mds_focused()` ignores a conversation named `room/nick` of a joined room,
+whose bare JID is the room), the newest message with a body and a trusted stanza-id
+(7.3) by `ts`, plus the archive that stamped it and what was last published;
+at most 256 conversations, least recently updated dropped. `markers_inbound`
+calls `x2_mds_note()` for every message (live, carbon, MAM, rooms), before
+its own marker handling and whatever the presence subscription.
+
+Trigger: the `conversation-updated` handler of markers.c (7.5) now accepts
+IM and chat conversations. When Pidgin resets `unseen-count` to 0 it calls
+`x2_mds_focused(name)` and, for IMs only, sends the 0333 `displayed`. The
+publication is one PEP item in node `urn:xmpp:mds:displayed:0`, item id the
+conversation's bare JID, payload `<displayed><stanza-id by=ARCHIVE
+id=STANZA_ID/></displayed>` (by = our own bare JID for 1:1, the room JID for
+groupchat), with publish-options `pubsub#persist_items=true`,
+`pubsub#max_items=max`, `pubsub#send_last_published_item=never` and
+`pubsub#access_model=whitelist` (`core/mds_proto.c`, unit tested; the form
+comes from `core/pep_publish.c`, shared with the bookmarks, 7.11).
+
+It is sent only if (a) the account option "Sync read state to other devices"
+(`mds_sync`, default on) is set, (b) the disco#info of our own account
+lists `http://jabber.org/protocol/pubsub#publish-options` (arrives through
+`server_info` from our bare JID, so a foreign entity cannot switch it on),
+(c) a trusted stanza-id is known, (d) it differs from the last one published
+for that conversation, and (e) the conversation was not published less than
+5 seconds ago (`X2_MDS_THROTTLE_SEC`; a held-back id goes out at the next
+focus). An error reply to a publication (for example the node exists with
+other settings) switches synchronization off for the session. Debug category
+`xmpp2-mds`. Known limits: a message that arrives in an already focused
+window does not reset `unseen-count`, so it is published at the next reset
+(as in 7.5); the room's stanza-id is trusted only after the room's disco#info
+advertised `urn:xmpp:sid:0` or MAM (7.3). Test: `integration-mds`.
+
+### 7.18 Spam reporting with blocking (XEP-0377 and XEP-0191) (implemented)
+
+Module `spam` (`ext/spam.c`, builder `core/spam_proto.c`), last in the
+registry; its inbound hook only observes (always `X2_PASS`) and may sit
+anywhere after `mam`, because it needs the unwrapped inner message of
+carbons and archives. It remembers, per bare contact JID (never a MUC
+private message), the newest incoming message with a body and a trusted
+stanza-id (7.3), by `ts`, in a table capped at 256 contacts that drops the
+least recently updated one. Entry points: the buddy list context menu
+("Report Spam and Block", through the `buddy_menu` hook) and the `/spam`
+command of a 1:1 conversation, which also covers strangers whose
+conversation Pidgin opened without a roster entry. A MUC occupant menu is
+not offered: libpurple 2 has no per-occupant menu hook for a prpl. Both
+entry points refuse (`x2_spam_target_ok()`; the command says "Cannot report
+this conversation", the menu entry is absent) our own account and any bare
+JID that is a room we have joined or the service domain of one: the
+conversation of a private message to an occupant is named `room@service/nick`,
+and its bare JID is the room, so `/spam` there would block the whole room. A
+room we have already left is not recognised.
+
+Flow: `purple_request_action()` asks first (the text says whether the server
+takes reports); Cancel does nothing. On confirmation one IQ set goes out,
+`<block xmlns='urn:xmpp:blocking'><item jid=BARE><report
+xmlns='urn:xmpp:reporting:1' reason='urn:xmpp:reporting:spam'><stanza-id
+xmlns='urn:xmpp:sid:0' by=ARCHIVE id=ID/></report></item></block>` (XEP-0377
+0.4.1, section 6; the stanza-id copy is omitted without a trusted one). The
+JID is added to the libpurple deny list with `purple_privacy_deny_add(...,
+local_only=TRUE)` so Pidgin's privacy dialog agrees and no second block IQ is
+sent; the server's block push repeats it harmlessly. If the server answers
+with an error the user is told and the block list is requested again, which
+undoes the local change. A system line "Reported as spam and blocked." (or
+"Blocked.") goes into an open conversation. The report is only added when the
+disco#info of our server domain (the `server_info` hook, domain only)
+advertises `urn:xmpp:reporting:1`; otherwise the same flow sends a plain
+block and the menu entry reads "Block as Spam". Without `urn:xmpp:blocking`
+(`JABBER_CAP_BLOCKING`) the menu entry is absent and `/spam` shows the
+inherited "Server doesn't support blocking" error. Debug category
+`xmpp2-spam`. Tests: `unit-spam_proto`, `integration-spam` (menu and `/spam`,
+with and without the reporting feature; the Prosody 13 test server gets the
+feature from `tests/server/mod_spam_reporting_stub.lua`, since its core has
+no spam reporting module and its blocklist simply ignores the report).
+
+### 7.19 Inline images from shared links (XEP-0066, XEP-0363)
+
+Implemented in `core/inline_img.c` (which messages are an image link, magic
+bytes, pixel size), `core/http_get.c` (request, response head, chunked body,
+redirect rules) and `core/http_rx.c` (the receiver that decides about status,
+redirects, type, caps and the end of a response); all pure and unit tested,
+the receiver with responses fed in odd pieces,
+`ext/httpget.c` (the GET client: sockets and timer around the receiver) and
+`ext/inlineimg.c` (policy, queue, display, account options).
+
+What counts: the trimmed body is exactly one link, without any other text
+or white space, and if the message carries a `jabber:x:oob` `<url/>` it is
+equal to the body (a message that shows one link and fetches another is not
+shown as a picture); a message with an empty body and only an OOB URL also
+counts, because `message.c` shows it as a link. The link must be `https`
+(`http` only with the existing account option `allow_plain_http_upload`),
+printable ASCII, at most 2048 bytes, and its path must end in `.png`,
+`.jpg`, `.jpeg`, `.gif` or `.webp`: arbitrary links are never probed, which
+also keeps link-preview style tracking out. `aesgcm://` (OMEMO media) is not
+`https` and is left to lurch. Messages of type `error` and `headline` are
+skipped.
+
+Where links may point: never at this machine or a private network. A link
+whose host is `localhost` or `*.localhost`, or an IP literal in 0/8, 10/8,
+100.64/10 (CGNAT), 127/8, 169.254/16 (link-local, cloud metadata),
+172.16/12, 192.168/16, multicast and reserved IPv4 space, `::`, `::1`,
+fc00::/7, fe80::/10 and their IPv4-mapped forms (any spelling the resolver
+reads: `127.1`, `0x7f.0.0.1`, `2130706433`; a numeric host that is no valid
+address is refused too) is no candidate (`x2_upload_host_is_local()`), and
+the same test applies to the first URL in `x2_http_get_start()` and to the
+target of every redirect, so an image host or a sender cannot make a blind GET
+reach a router, a printer or a local service, or make libpurple's certificate
+prompt show a host the sender chose. Redirects also may not hop ports: the
+target uses the default port of its scheme, or the port the request is
+already on if it is the same host. Test hook (`-DXMPP2_TEST_HOOKS=ON`):
+`XMPP2_TEST_ALLOW_LOCAL_IMG=1` lifts the host test, because the integration
+tests fetch from the Prosody on localhost (they skip without the hooks).
+Limits: a public name that resolves to a private address (DNS rebinding)
+is not caught, because libpurple's proxy connect does not give the resolved
+address; and libpurple 2 has no per-connection switch to make its TLS
+certificate verification non-interactive, so an untrusted certificate of a
+public image host still makes libpurple ask the user (the same as for
+uploads).
+
+Whose links (privacy: a fetch tells the image server our address, and the
+account proxy applies as for every other connection): option
+`inline_images` (default on) covers 1:1 messages from contacts in the buddy
+list, and our own messages from other devices (carbons, archive) and from
+this device (the outbound hook, so an uploaded file and a pasted link show
+too); option `inline_images_rooms` (default off) covers room occupants and
+private messages inside a joined room. Our own message reflected by a room
+is ours and follows the first option: a live message under our nick is ours
+(the room lets only one occupant hold a nick), but a delayed one (join
+history, MAM) may come from an earlier holder of the nick, so it counts as
+ours only if its `id` or `origin-id` is one we sent from this stream, or
+its occupant-id (7.16, from a room that advertises it) is the one our live
+messages carried; otherwise it is an occupant's message and follows the
+rooms option. Anybody else (a stranger, a contact not
+in the roster) never causes a fetch.
+
+Ordering, and why the text is not held back: the message is delivered as
+text through the normal path at once, and the picture is appended as a
+separate line when the fetch is done (`PURPLE_MESSAGE_IMAGES |
+PURPLE_MESSAGE_NO_LOG`, with `RECV`, or `SEND` (plus `REMOTE_SEND` for another
+device) in the same conversation, `DELAYED` when the message was; the
+timestamp is the message's). The alternative, `X2_DEFERRED` until the image
+is there, would let a slow or dead image host delay the text, receipts,
+markers, dedup bookkeeping and the MAM cursor, and would have to survive the
+stream closing while a message sits in a queue; a follow-up line costs only
+a picture that may arrive after later messages. The link text stays in the
+log, the picture is not logged (`NO_LOG`) so the text log gets no empty
+lines and no image files; the conversation is looked up again when the
+picture arrives and a conversation the user closed meanwhile is not
+reopened.
+
+The image goes through `purple_imgstore_add_with_id()` and `<IMG ID="n">`
+(Pidgin 2 renders it, scaled to the window), unreferenced right after the
+write. Before libpurple's decoder sees the bytes, `x2_img_sniff()` checks the
+magic bytes (PNG, JPEG, GIF, WebP) and reads the pixel size from the header
+(JPEG: the first SOF marker; WebP: VP8, VP8L and VP8X), and refuses a picture
+over 24 million pixels or 16384 pixels on a side, so a small file cannot
+inflate into gigabytes. A GIF is walked block by block (cheap and bounded by
+the file size): a frame outside the logical screen, more than 1000 frames
+and an unknown block kind are refused, because the decoder allocates per
+frame and the logical screen alone says nothing about them. The `Content-Type` is checked from the response head
+(`image/png`, `jpeg`, `gif`, `webp`, or the generic `application/octet-stream`
+or none, where the bytes decide); `image/svg+xml` and everything else is
+refused before the body is read.
+
+The GET client (`ext/httpget.c`, one object per request, non-blocking via
+`purple_input_add()`): `https` through `purple_ssl_connect()`, so
+libpurple's certificate verification and prompts apply (the same as for
+uploads; an untrusted certificate makes libpurple ask the user), `http` only
+when allowed. It sends `Accept-Encoding: identity` and refuses a response that
+is encoded anyway, refuses a repeated or malformed `Content-Length`,
+`Content-Length` together with chunked, and any `Transfer-Encoding` other than
+`chunked`, and a head with a NUL byte (it would end a header early in the C
+string code); an interim `1xx` head is skipped and its strings are freed
+before the next parse (the head is parsed again from the start on every
+feed, so a stale copy per feed would be a leak of megabytes per byte
+received); it follows at most three redirects (`301`, `302`, `303`, `307`,
+`308`; `Location` absolute or an absolute path) and never one to `http` unless
+plain http is allowed, so a redirect cannot downgrade; it stops at a status
+other than 200, a type it does not want and a `Content-Length` over the cap
+before reading the body, caps the body while it streams (also without a
+length and with chunked encoding), and has a 30 second deadline for the whole
+request. The cap is account option `inline_images_max_kib` (default 5120,
+clamped to 16 KiB .. 32 MiB). No URL, header or body is logged.
+
+Queue: at most two fetches run at once and eight wait; when a ninth arrives
+the oldest waiting one is dropped. A MAM catch-up of a hundred links therefore
+fetches the newest ten and shows text for the rest. `stream_closing` cancels
+the running fetches and drops the queue, while the account still exists.
+
+Registry: `inlineimg` is last in the table (it needs to see only messages
+that are delivered), with `account_options`, `stream_new`, `stream_closing`,
+`stream_free`, `inbound` and `outbound`. It advertises no feature.
+
+Known limits: a picture a link points to is fetched once per message (no
+cache); no animation control or size hint (Pidgin scales large images);
+extension-less links and other media (video, audio, PDF) stay plain links;
+a link inside a sentence, or two links, stay plain; the picture is not in
+the log and not shown again when history is reopened; an image
+server on the local network or on this machine is not fetched (see above).
+Tests: `unit-inline_img`, `unit-upload` (host classifier), `unit-http_get`, `integration-inline_images` (Prosody `http_file_share` over
+https: contact, stranger, fake image, size cap, own message from another
+device, MAM catch-up with the queue, rooms, a delayed message under our
+nick from a previous holder, sign-off with fetches running).
+
+### 7.20 Message styling (XEP-0393), receiving
+
+Implemented in `core/styling.c` (the parser, pure, unit tested) and
+`ext/styling.c` (the `body_html` hook, option and disco feature). It is not
+an inbound-chain module: `message.c` asks the `body_html` hook when it turns
+the `<body/>` of a delivered message into `jm->body` (5), so the text is the
+one that is shown, after the whole chain ran (a correction has put its
+"corrected: " prefix into it; the styling sees `corrected: *fixed*` and the
+span after the blank is styled). With nothing to style the parser returns
+NULL and `message.c` escapes the text exactly as before: a plain message
+never goes through this code path's output.
+
+Rules (XEP-0393 section 6): blocks first. A line that starts with three
+graves opens a preformatted block that ends at a line of exactly three
+graves or at the end of the parent block (the end of the enclosing
+quotation, or of the message); nothing inside is styled. A run of lines
+starting with `>` is a quotation: one `>` and one following blank (space or
+tab) are removed from each line and the rest is parsed as blocks again, up to
+8 levels (deeper `>` stay text). Every other line is plain text with spans.
+A span is `*strong*`, `_emphasis_`, `~strike~` or a preformatted span in
+graves. Its opener is at the start of the line (or of the enclosing span), after
+white space (any Unicode White_Space or category Z, including NBSP and the
+ideographic space), or after an opener of another kind (`*_x_*`); it is not
+followed by white space and not by itself (`**` is no span); its closer is
+the first same directive that is not preceded by white space, with text in
+between (and may be followed by anything: `*strong*plain*`). Matching is
+lazy, spans never cross a line, the same kind is never nested in itself
+(`*a *b* c*` is one span `*a *b*`), different kinds nest (`*_x_*`), and
+inside a preformatted span nothing is styled. A closing directive inside a
+preformatted span or inside a link does not close an outer span, except that
+a link may end in the directive (`_see https://example.org/x_`). Links (any
+`scheme://` token, `xmpp:`, `mailto:`, `tel:`, `sip:`) at the start of a word
+are never styled inside, so `https://example.org/a_b_c` is left alone.
+Unmatched directives are plain text.
+
+Output: libpurple's HTML subset. `*` is `<b>`, `_` `<i>`, `~` `<s>`, graves
+and blocks `<font face="monospace">`, a quotation is gray (`#808080`) text
+with its `&gt; ` marker. Lines are joined with `<br>`; every output line is
+balanced markup of its own, so quotes and blocks nest without bookkeeping.
+Decision: the directive characters stay visible, inside the tag of the text
+they style (`<b>*strong*</b>`): XEP-0393 section 8 recommends it, it keeps the
+text copyable as the sender typed it, and a mis-parse never hides a
+character. The `>` of a quotation is shown with one space after it (a
+line `>x` shows `> x`). Pidgin's `gtkimhtml` has no block quote, hence gray
+text and the marker.
+
+Security: the only markup in the result is the fixed tags above; every
+character of the body goes through escaping of `&`, `<`, `>` and `"`
+(an entity in the body is text: `&amp;` shows as `&amp;`, never decoded), in
+spans, code, preformatted lines, quotations and links alike. Invalid UTF-8,
+an empty body and bodies over 64 KiB are not styled (NULL), and the work is
+bounded for every input: a closer search that failed is remembered per
+kind, so text full of openers that never close stays linear, the look-back
+for an opener (it runs at every position) is at most three directives
+long and the cheap test of a link (a letter) comes before it, so 64 KiB
+of `*_*_*_` renders in milliseconds instead of tens of seconds, and
+quotation depth, span nesting (four kinds) and recursion are bounded.
+
+Not styled: messages of type `error` and `headline`; messages with
+`<unstyled xmlns='urn:xmpp:styling:0'/>` (the sender says the text only
+looks like styling, as with `> _ <`); messages with an XHTML-IM `<html/>`
+(its own formatting is shown, the plain body is the fallback); everything when
+the account option `styling` (default on) is off. Disco: the feature
+`urn:xmpp:styling:0` is advertised (the XEP says receivers MUST) while the
+option is on, through the per-stream enabled callback of
+`jabber_add_feature()`, so it changes the entity capabilities hash only when
+the option is changed. Sending is unchanged: Pidgin's formatting buttons still
+go out as XHTML-IM (`message.c`), and no styling directives are added to or
+removed from what the user types; a user may type `*bold*` and receivers that
+support styling show it, Pidgin's own display of the sent line is plain.
+
+Known limits: only the receiving side; no `<unstyled/>` on send (a message
+like `> _ <` is shown by a styling client as a quotation); a received
+quotation is gray text, not an indented block; a line with directives never
+becomes a link or a mention. Tests: `unit-styling` (the XEP examples,
+nesting, code, blocks, quotations, links with underscores, emoji, NBSP,
+escaping and hostile inputs, with a timing bound), `integration-styling` (rendered HTML through
+the harness' `html=` and `htmleq=` filters; `<unstyled/>`, XHTML-IM,
+correction, option off and the disco feature).
+
+### 7.21 Direct TLS via SRV (XEP-0368)
+
+`ext/directtls.c` implements the `connect` hook (5). It acts only when no
+connect server is configured, "Use old-style SSL" is off, libpurple has SSL
+support and the account option `direct_tls` ("Use Direct TLS via SRV
+when available", default on) is set; otherwise the inherited
+`_xmpp-client._tcp` path runs unchanged.
+
+1. `_xmpps-client._tcp.<domain>`, then `_xmpp-client._tcp.<domain>`, with
+   `purple_srv_resolve_account()` (proxy and DNS-leak settings honoured).
+   The lookups run one after the other because the inherited close paths
+   cancel only `js->srv_query_data`.
+2. `core/srvmerge.c` merges both answers: each list stays in the
+   resolver's RFC 2782 order (priority, then weighted shuffle), the merge
+   interleaves by priority and puts direct TLS first on equal priority.
+   Targets `.`, empty, or port 0 are dropped.
+3. Targets are tried in order. Direct TLS: `purple_proxy_connect()` to the
+   SRV target, then `purple_ssl_connect_with_host_fd()` with
+   `js->certificate_CN`, which is the XMPP domain here. libpurple uses that
+   host for SNI (GnuTLS `gnutls_server_name_set`, NSS `SSL_SetURL`) and for
+   the certificate check (`tls_cached` verifier, subject name), so the
+   certificate must name the domain, never just the SRV target. STARTTLS:
+   the socket goes to `jabber_login_callback()` and the stream continues as
+   before (connection security option applies).
+4. A failed TCP connect or TLS handshake tries the next target. A rejected
+   certificate (`PURPLE_SSL_CERTIFICATE_INVALID`, user said no or the
+   verifier failed) stops at once with the usual SSL error. After the last
+   target, `<domain>:<port option>` is tried, as the inherited code does.
+   Then a connection error (or, while resuming, `jabber_stream_lost()`).
+
+XEP-0198 resumption attempts call `jabber_stream_connect()` and so take the
+same path; each attempt starts a fresh lookup. ALPN `xmpp-client` cannot be
+set through the libpurple 2 SSL API; servers do not require it.
+
+Downgrade: with "Use encryption if available" an attacker who blocks the
+direct TLS port and strips STARTTLS gets a plaintext stream, exactly as
+without XEP-0368. "Require encryption" (the default) refuses that.
+
+Test hook (`-DXMPP2_TEST_HOOKS=ON`): `XMPP2_TEST_SRV` replaces both SRV
+answers (`tls|tcp:HOST:PORT:PRIORITY:WEIGHT`, comma separated;
+`integration-directtls` against Prosody's `c2s_direct_tls_ports`).
+
+### 7.22 SASL SCRAM: SHA-256 and channel binding (RFC 7677, RFC 5929, XEP-0440)
+
+`ext/sasl_scram.c` provides `jabber_auth_get_scram_mechs()` (declared in
+the inherited `auth.h`, so `auth.c` is untouched) and replaces the
+inherited `auth_scram.c`. Four `JabberSaslMech` entries, priorities 53 to
+50, all above PLAIN (0): SCRAM-SHA-256-PLUS, SCRAM-SHA-1-PLUS,
+SCRAM-SHA-256, SCRAM-SHA-1. `auth.c` picks the highest one the server
+lists; their shared `start` then decides with what `auth.c` cannot know:
+
+- Can this connection bind? Only over TLS, and only if the peer
+  certificate yields a `tls-server-end-point` value (`core/certbind.c`:
+  hash of the DER with the signature algorithm's hash, SHA-256 for MD5 and
+  SHA-1; RSA PKCS#1 v1.5, ECDSA and DSA only, so RSA-PSS and EdDSA
+  certificates do not bind). libpurple 2 has no DER accessor: the
+  certificate is exported as PEM into a private temporary directory
+  (`purple_certificate_export()`), decoded, and accepted only if its
+  SHA-256 equals libpurple's fingerprint of the verified certificate.
+  `tls-unique` and `tls-exporter` need TLS internals libpurple 2 does not
+  expose.
+- Availability: `purple_ssl_get_peer_certificates()` returns no
+  certificate with libpurple's NSS plugin (Debian 13 and Ubuntu builds;
+  checked against libpurple 2.14.14: an empty list after a successful
+  handshake), so there `-PLUS` is never chosen and the flag is `n` or `y`
+  as below with "cannot bind". The GnuTLS plugin returns the chain. The
+  `tls_peers` certificate pool is no substitute: it keeps the first
+  certificate it stored and is not updated when the server's certificate
+  is renewed, so a binding computed from it would break the login after a
+  renewal.
+- Does the server offer `tls-server-end-point`? Only an XEP-0440
+  `<sasl-channel-binding xmlns='urn:xmpp:sasl-cb:0'/>` listing it counts;
+  a `-PLUS` mechanism without that list means `tls-unique` (RFC 5802) and
+  is not used.
+- A `-PLUS` mechanism is chosen only when both hold (GS2 header
+  `p=tls-server-end-point,,`). Otherwise the best plain SCRAM mechanism,
+  with GS2 flag `y` when we could bind but the server lists no `-PLUS` at
+  all (a server that does support binding then fails the login: stripped
+  `-PLUS` detected), else `n`. If the server lists only `-PLUS`
+  mechanisms we cannot use, PLAIN takes over (with its usual rules).
+
+`core/scram.c` builds and checks the messages. Usernames are SASLprep'ed
+(`jabber_saslprep()`) and escaped (`=3D`, `=2C`); the client nonce is 24
+bytes from `getentropy()`. The server-first-message must be `r`, `s`, `i`
+in that order, optionally followed by well-formed extensions; `m=` is
+refused, the nonce must start with ours and be longer, the salt must be
+strict, non-empty base64, the iteration count must be 4096 (RFC 7677
+minimum) to 1,000,000 (a hostile server must not freeze the UI with a
+huge count). The server signature is compared in constant time; a
+`<success/>` without a verified signature fails the login. A signature
+sent as a challenge is checked there and answered with an empty
+response; data repeated on the following `<success/>` is then ignored,
+a second challenge fails the login. The
+password copy, the salted password and every derived key are wiped
+(volatile writes) as soon as they are no longer needed; GLib's `GHmac`
+keeps its own key copy, which is freed without wiping.
+
+Limits of the downgrade protection: the `y` flag catches a man in the
+middle that strips every `-PLUS` mechanism, but one that rewrites the
+XEP-0440 list (drops `tls-server-end-point`, keeps `-PLUS`) makes us send
+`n`, which the server accepts; XEP-0440 has no integrity protection for the
+type list (XEP-0474 would add it). Such an attacker already needs a
+certificate the user accepted. Upstream `jabber_send_raw()` debug logging
+hides `<auth/>` but not `<response/>`, so a debug log contains the client
+proof (enough for an offline guess of a weak password, never the password
+itself), as it did before.
+
+Test server profiles: `sha1` (Prosody `password_hash = "SHA-256"`) and `cb`
+(no `tls_server_end_point_hash`); `integration-scram` covers SHA-1 and
+SHA-256 keys (with `-PLUS` when the SSL plugin exposes the certificate,
+else plain SCRAM with `n`), no `tls-server-end-point` offer, and a wrong
+password. The `-PLUS` path itself is covered by the unit tests and by a
+check that the NSS export of a certificate decodes to the DER whose
+SHA-256 equals libpurple's fingerprint.
+
+### 7.23 Client state indication (XEP-0352)
+
+`ext/csi.c`, account option `csi` ("Tell the server when idle (save
+bandwidth)", default on). `stream_features` notes
+`<csi xmlns='urn:xmpp:csi:0'/>` in our server's post-authentication
+features (`x2_csi_features_offer()`: a features element that still lists
+`starttls` or `mechanisms` is the unprotected one before TLS or before
+authentication and is not believed), judged again by every features
+element, so nothing a man in the middle put into the first stream survives
+the TLS restart (a server that does not know the nonza could otherwise close
+the stream on our `<inactive/>`). `presence_update` (5) runs on
+every status and idle change: the wanted state is inactive when the
+account is idle (`js->idle`, set by `jabber_idle_set()`) or its status
+primitive is away or extended away, else active (`core/csi.c`). Idle and
+away both mean nobody is at the screen; Pidgin's auto-away follows idle
+anyway. A message with a body still arrives at once on Prosody
+(`mod_csi_simple` holds only presence, chat states and similar noise).
+
+When to send: a new session starts active on the server, so nothing goes
+out until the user is idle or away; afterwards only changes. The state
+belongs to the session and survives XEP-0198 resumption, but we cannot
+know what the server kept, so after a resumption (the stream id changed
+since the last decision; `jabber_sm_resume_resumed()` calls
+`jabber_presence_send()`, which runs the hook) the wanted state is sent
+again; both elements are idempotent. A full reconnect is a new
+`JabberStream` and a new session. The elements are nonzas: sent with
+`jabber_send_raw()`, never counted or queued by stream management, and
+never sent before the roster (the hook only runs while connected).
+`integration-csi` checks the session state in Prosody through
+`prosodyctl shell` and the resumption path with `drop`.
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -971,9 +1828,95 @@ logs the view's text after each update.
   `disco#items` and our own bare JID; never for contacts or foreign
   domains (5).
 - Corrections: sender must match the original sender (7.6).
+- Occupant-id: used as the author identity only from a room that advertises
+  `urn:xmpp:occupant-id:0`; one function for corrections, retractions and
+  reactions (7.16).
+- Retraction: only the author of the original (same conversation, same
+  sender identity) may retract; a moderation counts only from the bare JID
+  of the room it is in (7.14). A fallback body of a retraction is never
+  shown. The notice is deduplicated per retracting sender, so a forged
+  retraction of an unseen id does not hide the genuine one.
+- Replies: the quoted message is looked up only in the conversation the
+  reply came in; the quote is plain text in the body (escaped on delivery)
+  and the fallback is cut only by valid ranges (7.12, 7.15).
+- Message log (7.13): client chosen ids and trusted stanza-ids are separate
+  key spaces (no pre-claiming of a stanza-id), ids over 256 bytes are not
+  logged, names shown in notices are cleaned of control and bidi characters.
+- Notices of consumed references (7.13): never create a conversation for a
+  non-roster sender, drop them for a peer `purple_privacy_check()` refuses,
+  and skip `headline` messages: they bypass `serv_got_im()` and with it the
+  privacy checks.
+- Reactions: the reaction target is looked up only in the conversation the
+  message came in; the set is keyed by sender identity (occupant-id only
+  from a room that advertises it, else the full JID). Everything shown
+  (names, emoji, quotes) is markup-escaped; emoji are checked and limited.
+- Fallback ranges (XEP-0428): a malformed, inverted or out-of-bounds range
+  removes nothing; text that is not valid UTF-8 is never cut (7.12).
 - Receipts only to roster contacts with subscription, never for MAM/carbons.
+- Self-ping: an answer counts only if its IQ id is one we sent and its `from`
+  is the occupant JID we pinged, or (errors only) the room's bare JID or its
+  service domain; a result or error from anybody else is ignored, so a
+  third party cannot make us rejoin or hide a lost room.  The rejoin uses the
+  room's own stored settings and shows a fixed notice (no foreign text).
+- Bookmarks: only our own account's data counts.  The fetch answer must come
+  from our bare JID (or have no `from`), a notification must come from our
+  bare JID (`pep.c` cuts the resource off before it calls the handler, so a
+  message from one of our own other resources, the same account, passes; the
+  server decides the `from` of a stanza to us); everything else is ignored.  A bookmark needs an
+  item id (or `jid`) that is exactly `node@domain` (no resource, no white
+  space or control characters, at most 1023 bytes, valid UTF-8) and passes
+  the node, domain and resource preps used by joins; name, nick and password
+  are bounded to 256 characters and stripped of control characters (an
+  over-long password is dropped, not cut), at most 500 entries are taken.
+  Nothing from a bookmark reaches a conversation.  A chat is only removed on
+  a retraction or at the first fetch if it carries `xmpp2-bookmark`.
+- MDS: only stanza-ids that passed the trust rule of 7.3 are published, never
+  a foreign `@id`; the item id is the bare JID of a conversation, and a MUC
+  private message conversation publishes nothing (it would mark the room's
+  last message as displayed); publication needs the capability seen in our own
+  account's disco#info; nothing is read from the node (no incoming half), so
+  no remote device can change local state.
+- Spam reports: only on explicit user confirmation, never automatic; only to
+  our own server, to whom the user's own block would go anyway; the reported
+  JID is the bare JID of the conversation or buddy, never taken from message
+  content; the stanza-id copy is only a trusted one (7.3) of that contact.
+  Never our own account, a joined room or its service (the bare JID of a
+  private message conversation in a room is the room).  Nothing from a
+  contact is written into a conversation unescaped.
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.
+- Styling (7.20): the body text is escaped character by character, the
+  only markup is fixed tags; `<unstyled/>`, XHTML-IM, `error` and
+  `headline` messages are not styled; input is bounded (64 KiB, depth 8,
+  linear scans: the opener look-back is capped at three directives, a timed
+  unit test feeds 64 KiB of hostile directive soup).
+- Inline images (7.19): fetch only for contacts in the roster and our own
+  messages (rooms by option, default off); never from a local or private
+  host (localhost, loopback, RFC 1918, link-local, CGNAT, unique-local), in
+  the first URL and in every redirect target, and no port hopping on a
+  redirect (DNS rebinding and the interactive TLS prompt of libpurple 2
+  remain, see 7.19); a delayed room message under our nick is ours only
+  by a sent id or our occupant-id, not by the nick alone; the body must be exactly the
+  one link (and equal to the OOB url if there is one); https only unless
+  the plaintext option is on, also across redirects (three at most); a
+  size cap, a deadline and a pixel cap; magic bytes and header size checked
+  before the image reaches the decoder (GIF frames inside the screen, at
+  most 1000); no URL or body in the logs.  A
+  response head with a NUL byte is refused and an interim `1xx` head never
+  survives into the next parse (no per-feed leak).
+- SCRAM (7.22): server nonce must extend the client nonce; iteration
+  count 4096..1,000,000; unknown mandatory extensions and malformed or
+  reordered attributes refused; server signature compared in constant
+  time and required before `<success/>` is accepted; secrets wiped; `-PLUS`
+  only with a verified `tls-server-end-point` value, `y` flag when the
+  server lists no `-PLUS`.
+- CSI (7.23): the feature is taken only from the stream features after TLS
+  and authentication (not from a features element that lists `starttls` or
+  `mechanisms`), and re-judged on every features element, never sticky;
+  nothing from contacts is involved.
+- Direct TLS (7.21): the TLS host (SNI and certificate check) is always the
+  XMPP domain, never an SRV target; a rejected certificate never falls back
+  to another target.
 
 ## 9. Persistent state
 

@@ -20,6 +20,8 @@
  *   sleep SECS
  *   pref s:NAME=V|i:NAME=N|b:NAME=0|1   set an account pref now
  *   buddy-add JID             add to the roster and subscribe
+ *   menu JID [TEXT]           print the prpl's buddy context menu ("MENU
+ *                             label"); with TEXT run the matching entry
  *   quit                      stop (implicit at end of input)
  *   remove-account            delete the account (purple_accounts_delete(),
  *                             as the Accounts dialog does) and stop
@@ -55,6 +57,15 @@
  *                             account needed) whose label contains TEXT, like
  *                             Tools > Plugin Actions; FAIL if the plugin is
  *                             not loaded or is a protocol plugin
+ * Room bookmarks (chat nodes of the account's buddy list):
+ *   chat-add ROOM@SERVER [NICK] [alias=] [password=] [autojoin=0|1] [group=NAME]
+ *   chat-set ROOM@SERVER alias=|nick=|password=|autojoin=...
+ *   chat-remove ROOM@SERVER
+ *   expect-chat ROOM@SERVER [exists=0|1] [alias=] [nick=] [password=]
+ *               [autojoin=0|1] [synced=0|1] [group=NAME] [timeout=SECS]
+ *                             poll until it holds (10); synced is the
+ *                             xmpp2-bookmark node setting, alias=/nick=/
+ *                             password= with no value mean empty
  * Requests (purple_request_action() has a UI here that only records it):
  *   answer N [SECS]           wait for a request (10), press its button N
  *                             (0-based); prints "<primary> [b0|b1] -> bN"
@@ -85,6 +96,8 @@
  *   flag=A|B (all set)  noflag=A|B (none set)  mtime=EPOCH,SECS  timeout=SECS  n=N
  *   cat=xmpp2-prefix (debug only)
  *   text=SUBSTRING | texteq=EXACT   (must be last; takes the rest of the line)
+ *   html=SUBSTRING | htmleq=EXACT   same, on the message with its markup
+ *                                   (EV lines and text= have the markup stripped)
  * Flag names: SEND RECV SYSTEM AUTO_RESP ACTIVE_ONLY NICK NO_LOG WHISPER ERROR
  * DELAYED RAW IMAGES NOTIFY NO_LINKIFY INVISIBLE REMOTE_SEND.
  *
@@ -110,8 +123,11 @@ static const Command commands[] = {
 	{ "sleep", cmd_sleep, "SECS  wait" },
 	{ "pref", cmd_pref, "s:NAME=V|i:NAME=N|b:NAME=0|1  set an account pref now" },
 	{ "buddy-add", cmd_buddy_add, "JID  add to the roster and subscribe" },
+	{ "status", cmd_status, "ID [MESSAGE]  set the account status (available, away, extended_away, dnd)" },
+	{ "idle", cmd_idle, "SECS  idle for SECS seconds (0: not idle), as the idle tracker does" },
 	{ "quit", cmd_quit, "  stop (implicit at end of input)" },
 	{ "remove-account", cmd_remove_account, "  delete the account, then stop" },
+	{ "menu", cmd_menu, "JID [TEXT]  list the buddy menu of JID, run the entry containing TEXT" },
 	{ "action", cmd_action, "TEXT  run the prpl action whose label contains TEXT" },
 	{ "plugin-action", cmd_plugin_action, "ID TEXT  run the action of a standard plugin" },
 	/* messages */
@@ -125,6 +141,13 @@ static const Command commands[] = {
 	{ "join", cmd_join, "ROOM NICK  join a MUC, wait for chat-joined (20)" },
 	{ "leave", cmd_leave, "ROOM  leave a MUC" },
 	{ "groupsend", cmd_groupsend, "ROOM TEXT  send a groupchat message" },
+	/* room bookmarks: chat nodes of the buddy list */
+	{ "chat-add", cmd_chat_add,
+	  "ROOM@SERVER [NICK] [alias=] [password=] [autojoin=0|1] [group=]  add a saved chat like Pidgin's Add Chat dialog" },
+	{ "chat-set", cmd_chat_set, "ROOM@SERVER key=value...  change alias, nick, password or autojoin of a saved chat" },
+	{ "chat-remove", cmd_chat_remove, "ROOM@SERVER  remove a saved chat from the buddy list" },
+	{ "expect-chat", cmd_expect_chat,
+	  "ROOM@SERVER [exists=0|1] [alias=] [nick=] [password=] [autojoin=0|1] [synced=0|1] [group=] [timeout=SECS]  poll until the saved chat matches (10)" },
 	/* files */
 	{ "upload", cmd_upload, "JID PATH [SECS]  send a file, wait for completion (30)" },
 	{ "upload-fail", cmd_upload, "JID PATH [SECS]  same, but the xfer must be cancelled" },

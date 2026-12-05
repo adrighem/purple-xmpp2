@@ -20,6 +20,7 @@
 typedef struct {
 	const char *kind;     /* static string */
 	char *conv, *who, *text;
+	char *html;           /* the message as libpurple got it (markup kept) */
 	guint flags;
 	time_t mtime;
 	gboolean chat;
@@ -30,7 +31,7 @@ typedef struct {
 } Dbg;
 
 typedef struct {
-	char *kind, *conv, *who, *ctype, *cat, *text, *texteq;
+	char *kind, *conv, *who, *ctype, *cat, *text, *texteq, *html, *htmleq;
 	guint flag_req, flag_no;
 	time_t mt_epoch;
 	int mt_secs;
@@ -122,8 +123,11 @@ void cmd_quit(const char *cmd, char *arg);
 void cmd_remove_account(const char *cmd, char *arg);
 void cmd_pref(const char *cmd, char *arg);
 void cmd_buddy_add(const char *cmd, char *arg);
+void cmd_status(const char *cmd, char *arg);
+void cmd_idle(const char *cmd, char *arg);
 void cmd_expect_account(const char *cmd, char *arg);
 void cmd_action(const char *cmd, char *arg);
+void cmd_menu(const char *cmd, char *arg);
 void cmd_plugin_action(const char *cmd, char *arg);
 /* harness_cmds_msg.c */
 void cmd_send(const char *cmd, char *arg);
@@ -134,6 +138,11 @@ void cmd_raw(const char *cmd, char *arg);       /* "raw" and "raw-refused" */
 void cmd_join(const char *cmd, char *arg);
 void cmd_leave(const char *cmd, char *arg);
 void cmd_groupsend(const char *cmd, char *arg);
+/* harness_cmds_blist.c: room bookmarks (chat nodes of the buddy list) */
+void cmd_chat_add(const char *cmd, char *arg);
+void cmd_chat_set(const char *cmd, char *arg);
+void cmd_chat_remove(const char *cmd, char *arg);
+void cmd_expect_chat(const char *cmd, char *arg);
 /* harness_cmds_files.c */
 void cmd_upload(const char *cmd, char *arg);    /* upload, upload-fail, upload-drop */
 /* harness_cmds_xfer.c: transfer progress, mid-transfer cancel, RSS, --proxy */

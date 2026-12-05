@@ -84,6 +84,21 @@ gboolean x2_upload_url_parse(const char *url, X2UploadUrl *out, GError **error);
 void x2_upload_url_clear(X2UploadUrl *url);
 
 /**
+ * Does @a host (as x2_upload_url_parse() gives it) name this machine or a
+ * private network, so that a request to it is aimed at the user's own
+ * network and not at a public server?  True for `localhost` and `*.localhost`
+ * (and the usual aliases), for IPv4 literals in any spelling the resolver
+ * accepts (`127.1`, `0x7f.0.0.1`, `2130706433`) in 0/8, 10/8, 100.64/10
+ * (CGNAT), 127/8, 169.254/16 (link-local), 172.16/12, 192.168/16 and the
+ * multicast and reserved space from 224.0.0.0, for IPv6 literals ::, ::1,
+ * fc00::/7, fe80::/10 and the IPv4-mapped forms of the above, and for a
+ * numeric host that is not a valid address (refused rather than guessed).
+ * A name that merely resolves to such an address is not recognised (DNS
+ * rebinding); that needs the resolved address, which libpurple does not give.
+ */
+gboolean x2_upload_host_is_local(const char *host);
+
+/**
  * Parses and vets a <slot/>.  Only Authorization, Cookie and Expires are
  * kept (names are matched case-insensitively, others are counted in
  * ::dropped); a kept value with a control character fails the whole slot

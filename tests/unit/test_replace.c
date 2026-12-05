@@ -144,6 +144,84 @@ test_corrlog_verdicts(void)
 	x2_corrlog_free(l);
 }
 
+/* A stanza-id is trusted, a client chosen id is not: they must not share keys,
+ * or an occupant could claim a stanza-id by naming its message so first. */
+static void
+test_corrlog_sid_space(void)
+{
+	X2CorrLog *l = x2_corrlog_new(16);
+	X2CorrInfo info;
+
+	/* mallory's message carries the client id "S1"; the room later stamps
+	 * alice's message with the stanza-id "S1" */
+	x2_corrlog_record(l, "r@c", "S1", "r@c/mallory");
+	x2_corrlog_record_sid(l, "r@c", "S1", "r@c/alice");
+	x2_corrlog_set_info(l, "r@c", "S1", "mallory", "forged text");
+	x2_corrlog_set_info_sid(l, "r@c", "S1", "alice", "real text");
+
+	/* a reference in a room means the stanza-id */
+	g_assert_cmpint(x2_corrlog_check_ref(l, "r@c", TRUE, "S1", "r@c/alice"),
+	                ==, X2_CORR_OK);
+	g_assert_cmpint(x2_corrlog_check_ref(l, "r@c", TRUE, "S1", "r@c/mallory"),
+	                ==, X2_CORR_MISMATCH);
+	g_assert_true(x2_corrlog_info_ref(l, "r@c", TRUE, "S1", &info));
+	g_assert_cmpstr(info.who, ==, "alice");
+	/* corrections still use the sender's own ids */
+	g_assert_cmpint(x2_corrlog_check(l, "r@c", "S1", "r@c/mallory"), ==,
+	                X2_CORR_OK);
+	g_assert_true(x2_corrlog_info(l, "r@c", "S1", &info));
+	g_assert_cmpstr(info.who, ==, "mallory");
+	/* a client id never reaches the other space, whatever it looks like */
+	x2_corrlog_record(l, "r@c", "sid:S2", "r@c/mallory");
+	x2_corrlog_record(l, "r@c", "\nr@c\nS2", "r@c/mallory");
+	g_assert_cmpint(x2_corrlog_check_ref(l, "r@c", TRUE, "S2", "r@c/mallory"),
+	                ==, X2_CORR_UNKNOWN);
+	g_assert_false(x2_corrlog_info_ref(l, "r@c", TRUE, "S2", &info));
+	/* and a room reference does not find a plain id at all */
+	x2_corrlog_record(l, "r@c", "P1", "r@c/mallory");
+	g_assert_cmpint(x2_corrlog_check_ref(l, "r@c", TRUE, "P1", "r@c/mallory"),
+	                ==, X2_CORR_UNKNOWN);
+	/* 1:1: the peer's own ids first, the stanza-ids of our server after */
+	g_assert_cmpint(x2_corrlog_check_ref(l, "r@c", FALSE, "P1", "r@c/mallory"),
+	                ==, X2_CORR_OK);
+	x2_corrlog_record_sid(l, "bob@x", "A1", "bob@x");
+	g_assert_cmpint(x2_corrlog_check_ref(l, "bob@x", FALSE, "A1", "bob@x"),
+	                ==, X2_CORR_OK);
+	x2_corrlog_free(l);
+}
+
+/* Ids come from the other side: a long one is not kept (the log would hold
+ * megabytes per entry) and never found */
+static void
+test_corrlog_id_cap(void)
+{
+	X2CorrLog *l = x2_corrlog_new(8);
+	X2CorrInfo info;
+	char *ok = g_strnfill(X2_CORRLOG_ID_MAX, 'a');
+	char *big = g_strnfill(X2_CORRLOG_ID_MAX + 1, 'b');
+	char *huge = g_strnfill(1 << 20, 'c');
+
+	x2_corrlog_record(l, "p", ok, "s");
+	x2_corrlog_record(l, "p", big, "s");
+	x2_corrlog_record(l, "p", huge, "s");
+	x2_corrlog_record_sid(l, "p", big, "s");
+	x2_corrlog_set_info(l, "p", ok, "w", "t");
+	x2_corrlog_set_info(l, "p", big, "w", "t");
+	x2_corrlog_set_info_sid(l, "p", huge, "w", "t");
+	g_assert_cmpint(x2_corrlog_check(l, "p", ok, "s"), ==, X2_CORR_OK);
+	g_assert_cmpint(x2_corrlog_check(l, "p", big, "s"), ==, X2_CORR_UNKNOWN);
+	g_assert_cmpint(x2_corrlog_check(l, "p", huge, "s"), ==, X2_CORR_UNKNOWN);
+	g_assert_cmpint(x2_corrlog_check_ref(l, "p", TRUE, big, "s"), ==,
+	                X2_CORR_UNKNOWN);
+	g_assert_true(x2_corrlog_info(l, "p", ok, &info));
+	g_assert_false(x2_corrlog_info(l, "p", big, &info));
+	g_assert_false(x2_corrlog_info_ref(l, "p", FALSE, huge, &info));
+	x2_corrlog_free(l);
+	g_free(ok);
+	g_free(big);
+	g_free(huge);
+}
+
 static void
 test_corrlog_bounded(void)
 {
@@ -188,6 +266,8 @@ main(int argc, char **argv)
 	g_test_add_func("/replace/mark", test_mark_body);
 	g_test_add_func("/replace/mark-needs-body", test_mark_body_needs_body);
 	g_test_add_func("/corrlog/verdicts", test_corrlog_verdicts);
+	g_test_add_func("/corrlog/sid-space", test_corrlog_sid_space);
+	g_test_add_func("/corrlog/id-cap", test_corrlog_id_cap);
 	g_test_add_func("/corrlog/bounded", test_corrlog_bounded);
 	g_test_add_func("/corrlog/last-sent", test_corrlog_last_sent);
 	return g_test_run();

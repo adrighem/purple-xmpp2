@@ -310,6 +310,17 @@ void jabber_stream_set_state(JabberStream *js, JabberStreamState state);
 void jabber_stream_connect(JabberStream *js);
 
 /*
+ * xmpp2: transport callbacks of jabber_stream_connect(), shared with
+ * modules that connect themselves (x2_ext_connect(), ext/directtls.c).
+ * @a data is the PurpleConnection.
+ */
+void jabber_login_callback(gpointer data, gint source, const gchar *error);
+void jabber_login_callback_ssl(gpointer data, PurpleSslConnection *gsc,
+                               PurpleInputCondition cond);
+void jabber_ssl_connect_failure(PurpleSslConnection *gsc,
+                                PurpleSslErrorType error, gpointer data);
+
+/*
  * The transport failed (socket error, closed, ping timeout).  Tries a
  * silent XEP-0198 resumption, else raises a network connection error with
  * @a msg.  Never for a deliberate close.

@@ -10,7 +10,8 @@ for the design and the milestone plan.
 Dependencies: CMake, a C compiler, Ninja (optional), pkg-config, and development
 files for libpurple 2.14, GLib, libxml2, and libidn. Google Talk extensions,
 Jingle, BOSH, Cyrus SASL, and DIGEST-MD5 were removed from
-the fork and are not built.
+the fork and are not built; the inherited SCRAM code (`auth_scram.c`) was
+replaced by `src/ext/sasl_scram.c` and `src/core/scram.c`.
 
 ```sh
 # Debian / Ubuntu (pidgin-dev only for the optional ticks plugin)
@@ -46,7 +47,7 @@ cmake -S . -B build -G Ninja -DBUILD_TESTING=ON -DXMPP2_TEST_HOOKS=ON
 cmake --build build
 ctest --test-dir build -L unit           # fast, no external tools
 ctest --test-dir build -L smoke          # Pidgin under Xvfb
-ctest --test-dir build -L integration    # needs podman and python3-venv
+ctest --test-dir build -L integration -j 6  # needs podman, python3-venv
 ```
 
 Tests exit 77 (skipped) when a prerequisite such as podman, Xvfb, or Pidgin is

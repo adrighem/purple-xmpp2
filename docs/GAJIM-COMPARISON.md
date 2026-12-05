@@ -16,18 +16,21 @@ or `have` (inherited, kept).
 | HTTP file upload | 0363 | no | yes | done (https by default; v0.2.0 streams from disk with progress) |
 | Delivery receipts | 0184 | no | yes | done (v0.1.0: protocol, signal, optional notice; v0.2.0: optional `pidgin-xmpp2-ticks` UI) |
 | Chat markers | 0333 | no | yes | done (v0.1.0: 1:1, displayed on focus; v0.2.0: ✓✓ in `pidgin-xmpp2-ticks`) |
+| Inline images from shared links | 0066, 0363 | no | yes (preview) | done (v0.3: https only, size cap, contacts by default, rooms opt-in) |
 | Last message correction | 0308 | no | yes | done (v0.1.0: receive as "corrected:" line, `/correct`) |
-| Displayed sync across devices | 0490 | no | yes | later |
-| Message retraction | 0424 | no | yes | later |
-| Moderation (MUC) | 0425 | no | yes | later |
-| Reactions | 0444 | no | yes | later |
-| Replies | 0461 | no | yes | later |
-| Occupant id | 0421 | no | yes | later (used if present for corrections) |
-| Bookmarks 2 (PEP, autojoin sync) | 0402 | no (local blist only) | yes | later |
-| Client state indication | 0352 | no | yes | later (cheap: Pidgin idle/away) |
-| Direct TLS via SRV | 0368 | old-SSL option only | yes | later |
-| SCRAM-SHA-256, SASL2, FAST | RFC 7677, 0388, 0484 | SCRAM-SHA-1 only | SHA-256 yes | later (SHA-256 is cheap) |
-| Message styling | 0393 | no (XHTML-IM instead) | yes | later |
+| Displayed sync across devices | 0490 | no | yes | done (v0.3: outgoing only, published when a chat or room is focused; incoming impossible in libpurple 2) |
+| Fallback indication | 0428 | no | yes | done (v0.3; helper for replies and retractions) |
+| Message retraction | 0424 | no | yes | done (v0.3: notice line, `/retract`) |
+| Moderation (MUC) | 0425 | no | yes | done (v0.3: receive as notice; sending moderation later) |
+| Reactions | 0444 | no | yes | done (v0.3: shown as a notice line, `/react`) |
+| Replies | 0461 | no | yes | done (v0.3: receive as a quote line; sending later) |
+| Occupant id | 0421 | no | yes | done (v0.3: author identity of corrections, reactions and retractions in rooms that advertise it) |
+| MUC self-ping | 0410 | no | yes | done (v0.3) |
+| Bookmarks 2 (PEP, autojoin sync) | 0402, 0048 | no (local blist only) | yes | done (v0.3: blist chats synced both ways, live updates, XEP-0048 fallback) |
+| Client state indication | 0352 | no | yes | done (v0.3: inactive while idle or away) |
+| Direct TLS via SRV | 0368 | old-SSL option only | yes | done (v0.3) |
+| SCRAM-SHA-256, SASL2, FAST | RFC 7677, 0388, 0484 | SCRAM-SHA-1 only | SHA-256 yes | done (v0.3: SCRAM-SHA-256 and -PLUS with tls-server-end-point, XEP-0440); SASL2, FAST later |
+| Message styling | 0393 | no (XHTML-IM instead) | yes | done (v0.3: receiving, directives kept visible; sending stays XHTML-IM) |
 | Avatars (PEP, vCard) | 0084, 0153 | yes | yes | have |
 | MUC | 0045 | yes | yes | have |
 | Entity caps | 0115 | yes | yes | have |
@@ -36,6 +39,7 @@ or `have` (inherited, kept).
 | Ad-hoc commands | 0050 | yes | yes | have |
 | In-band registration | 0077 | yes | yes | have |
 | Blocking command | 0191 | yes | yes | have |
+| Spam reporting with block | 0377 | no | yes | done (v0.3: buddy menu, `/spam`; plain block if the server lacks reports) |
 | Ping, entity time, version | 0199, 0202, 0092 | yes | yes | have |
 | User mood, tune, nick | 0107, 0118, 0172 | yes | tune, nick | have |
 | Attention (buzz) | 0224 | yes | no | have |

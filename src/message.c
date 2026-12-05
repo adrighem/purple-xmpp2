@@ -630,7 +630,10 @@ void jabber_message_deliver(JabberStream *js, X2Msg *ctx)
 			if(!jm->body) {
 				char *msg = xmlnode_get_data(child);
 				char *escaped = purple_markup_escape_text(msg, -1);
-				jm->body = purple_strdup_withhtml(escaped);
+				/* xmpp2: a module may render the body (XEP-0393) */
+				jm->body = x2_ext_body_html(js, packet, msg);
+				if(!jm->body)
+					jm->body = purple_strdup_withhtml(escaped);
 				g_free(escaped);
 				g_free(msg);
 			}

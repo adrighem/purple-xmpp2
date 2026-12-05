@@ -7,9 +7,13 @@
  * Adding a feature: write ext/<feature>.c with a `const X2Ext x2_ext_<feature>`,
  * add its source to CMakeLists.txt, and append an extern declaration and one
  * table entry below.  The table order is the order of the inbound chain
- * (ARCHITECTURE 6): carbons, receipts-answer, mam, correction, upload,
- * receipts, markers.  receipts-answer must stay before mam (see
- * receipts.c).  Per-stream
+ * (ARCHITECTURE 6): carbons, receipts-answer, mam, msgref, correction,
+ * upload, receipts, markers, migrate, spam (a pure observer: it only
+ * records, so it may sit anywhere after mam), selfping, bookmarks,
+ * directtls, csi, styling (no inbound hook), inlineimg (last: it must only
+ * see messages that will be delivered, ARCHITECTURE 7.19).  Modules
+ * without an inbound hook only need a slot in the table.  receipts-answer
+ * must stay before mam (see receipts.c).  Per-stream
  * module state goes through x2_ext_get_priv(), not through shared headers.
  */
 #include "xmpp2_internal.h"
@@ -27,23 +31,39 @@ extern const X2Ext *const X2_EXT_TEST_TABLE[];
 #else
 extern const X2Ext x2_ext_carbons;
 extern const X2Ext x2_ext_mam;
+extern const X2Ext x2_ext_msgref;
 extern const X2Ext x2_ext_correct;
 extern const X2Ext x2_ext_upload;
 extern const X2Ext x2_ext_receipts;
 extern const X2Ext x2_ext_receipts_answer;
 extern const X2Ext x2_ext_markers;
 extern const X2Ext x2_ext_migrate;
+extern const X2Ext x2_ext_spam;
+extern const X2Ext x2_ext_selfping;
+extern const X2Ext x2_ext_bookmarks;
+extern const X2Ext x2_ext_directtls;
+extern const X2Ext x2_ext_csi;
+extern const X2Ext x2_ext_styling;
+extern const X2Ext x2_ext_inlineimg;
 /* ... one line per module */
 
 static const X2Ext *const x2_exts[] = {
 	&x2_ext_carbons,
 	&x2_ext_receipts_answer,
 	&x2_ext_mam,
+	&x2_ext_msgref,
 	&x2_ext_correct,
 	&x2_ext_upload,
 	&x2_ext_receipts,
 	&x2_ext_markers,
 	&x2_ext_migrate,
+	&x2_ext_spam,
+	&x2_ext_selfping,
+	&x2_ext_bookmarks,
+	&x2_ext_directtls,
+	&x2_ext_csi,
+	&x2_ext_styling,
+	&x2_ext_inlineimg,
 	/* ... */
 	NULL
 };
@@ -249,6 +269,24 @@ x2_ext_outbound(JabberStream *js, xmlnode *message, X2Out *o)
 			e->outbound(js, message, o);
 }
 
+char *
+x2_ext_body_html(JabberStream *js, xmlnode *msg, const char *text)
+{
+	const X2Ext *e;
+
+	g_return_val_if_fail(msg != NULL, NULL);
+	if (js == NULL || js->x2 == NULL)
+		return NULL;
+
+	FOR_EACH_EXT(e) {
+		char *html;
+
+		if (e->body_html && (html = e->body_html(js, msg, text)) != NULL)
+			return html;
+	}
+	return NULL;
+}
+
 gboolean
 x2_ext_chat_joining(JabberStream *js, JabberChat *chat)
 {
@@ -289,6 +327,16 @@ x2_ext_chat_joined(JabberStream *js, JabberChat *chat)
 }
 
 void
+x2_ext_buddy_menu(JabberStream *js, PurpleBuddy *buddy, GList **menu)
+{
+	const X2Ext *e;
+
+	FOR_EACH_EXT(e)
+		if (e->buddy_menu)
+			e->buddy_menu(js, buddy, menu);
+}
+
+void
 x2_ext_stream_closing(JabberStream *js)
 {
 	const X2Ext *e;
@@ -300,6 +348,49 @@ x2_ext_stream_closing(JabberStream *js)
 	FOR_EACH_EXT(e)
 		if (e->stream_closing)
 			e->stream_closing(js);
+}
+
+gboolean
+x2_ext_connect(JabberStream *js)
+{
+	const X2Ext *e;
+
+	g_return_val_if_fail(js != NULL, FALSE);
+	if (js->x2 == NULL)
+		return FALSE;
+
+	FOR_EACH_EXT(e)
+		if (e->connect && e->connect(js))
+			return TRUE;
+	return FALSE;
+}
+
+void
+x2_ext_stream_features(JabberStream *js, xmlnode *features)
+{
+	const X2Ext *e;
+
+	g_return_if_fail(js != NULL && features != NULL);
+	if (js->x2 == NULL)
+		return;
+
+	FOR_EACH_EXT(e)
+		if (e->stream_features)
+			e->stream_features(js, features);
+}
+
+void
+x2_ext_presence_update(JabberStream *js)
+{
+	const X2Ext *e;
+
+	g_return_if_fail(js != NULL);
+	if (js->x2 == NULL)
+		return;
+
+	FOR_EACH_EXT(e)
+		if (e->presence_update)
+			e->presence_update(js);
 }
 
 void

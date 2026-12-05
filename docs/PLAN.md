@@ -482,6 +482,277 @@ Acceptance:
   `pidgin` and the same `purple-xmpp2` version; `purple-xmpp2` itself has no
   GTK dependency.
 
+## M14.1: MUC self-ping (XEP-0410) (done)
+
+Design in ARCHITECTURE 7.10. Module `ext/selfping.c`, pure decisions in
+`core/selfping.c`. No inbound-chain position (it observes stanzas through the
+`jabber-receiving-xmlnode` and `jabber-receiving-iq` signals).
+
+Acceptance:
+- A joined room with no stanza for the idle interval (10 minutes; test hook
+  `XMPP2_TEST_SELFPING_SECS`) gets an IQ ping to our own occupant JID; a
+  result, service-unavailable or feature-not-implemented leaves it alone
+  (`integration-selfping`).
+- A room with traffic is never pinged; a room that was left is not pinged.
+- not-acceptable or item-not-found from the occupant, or an error from the
+  room or its service, rejoins the room with its stored settings, shows one
+  "Rejoined room after a lost connection" notice, and the MAM catch-up
+  delivers what was missed while we were gone (`integration-selfping` drops
+  our occupant on Prosody with `prosodyctl shell`).
+- remote-server errors, other errors and timeouts do nothing; the room is
+  asked again after another idle interval. Answers from other entities or
+  occupants are ignored (`unit-selfping`).
+- No ping while the transport is down (SM resumption); the clocks restart
+  when it is back. Timers stop at sign-off; left rooms are forgotten.
+
+## M14.2: room bookmark sync (XEP-0402, XEP-0048) (done)
+
+Design in ARCHITECTURE 7.11. Module `ext/bookmarks*.c`, pure parsing and
+building in `core/bookmarks.c`. No inbound-chain position (it uses a PEP
+notification handler and libpurple blist signals). Account options
+`bookmarks_sync` (default on) and `bookmarks_group`.
+
+Acceptance:
+- Bookmarks published by another device become saved chats of the account
+  (group "Bookmarks", name as alias, nick, password, Pidgin's `gtk-autojoin`
+  flag), auto-join rooms are joined once, a chat that exists only locally is
+  published (`integration-bookmarks`, `unit-bookmarks`).
+- A bookmark added, changed or retracted elsewhere shows up, updates or
+  disappears live, and our own publish echoed back by the server changes
+  nothing and publishes nothing (`integration-bookmarks`).
+- Adding, renaming, changing auto-join and removing a saved chat publish and
+  retract with publish-options (persist, max items, whitelist)
+  (`integration-bookmarks`).
+- A synced chat whose bookmark was retracted while offline is removed at the
+  next login; chats that never were bookmarks are never deleted; with the
+  option off nothing is fetched or published.
+- A server without PEP bookmarks uses the XEP-0048 private storage,
+  preserving entries the plugin does not own (`integration-bookmarks_legacy`).
+- Only data from our own bare JID is accepted; ids that are not plain room
+  JIDs, over-long text and more than 500 entries are dropped
+  (`unit-bookmarks`).
+
+## M14.3: Fallback Indication (XEP-0428) (done)
+
+Status: implemented as a pure helper (ARCHITECTURE 7.12) for the message
+reference features M14.4 to M14.7. No user visible behavior on its own.
+
+Acceptance:
+- `x2_fallback_strip()` removes exactly the code point ranges marked for the
+  given extension, whole body without range, and leaves other extensions'
+  fallbacks and text alone (`tests/unit/test_fallback.c`).
+- Invalid ranges (inverted, past the end, non-numeric, signed, huge) and
+  invalid UTF-8 never cut text; multi-byte and combining characters are
+  counted in code points.
+
+## M14.4: Message reactions (XEP-0444) (done)
+
+Status: implemented (ARCHITECTURE 7.13). New module `msgref` (one registry
+entry for all of M14.4 to M14.7), `corrlog` gained the (conversation, id) ->
+display name and excerpt table, `mam.c` gained `x2_mam_note_sent()`. Tests:
+`tests/unit/test_msgref_parse.c` (emoji guard, parse, build, reaction log,
+excerpts), `tests/unit/test_msgref.c` (module in the real pipeline, 1:1 and
+room, replacement, stale, escaping), `tests/integration/test_msgref.sh`.
+
+Acceptance:
+- A bodyless `<reactions>` message from a contact no longer vanishes: a
+  system line "bob reacted 👍 to: “hello”" appears in the conversation of
+  the message (room: the room), once, also after an archive catch-up.
+- A new set replaces the old one, a repeat is silent, an empty set shows
+  "removed their reactions", a delayed older set is ignored, a target that
+  is unknown shows "to a message".
+- `/react 👍` in 1:1 and in a room sends `<reactions id=...>` with the
+  origin-id or id (1:1) or the room's stanza-id (room) of the last message
+  received; `urn:xmpp:reactions:0` is in disco and caps.
+
+## M14.5: Message retraction (XEP-0424) and moderation (XEP-0425) (done)
+
+Status: implemented (ARCHITECTURE 7.14), receive and `/retract`; sending a
+moderation is not implemented. Tests: `unit-msgref_parse` (parse of the
+current and experimental forms, build, fallback consistency), `unit-msgref`
+(author checks in 1:1 and room, occupant-id, forged and genuine moderation,
+escaping, once), `tests/integration/test_msgref.sh` (1:1, room, `/retract`,
+caps; moderation only as the negative case, the test server has no
+`mod_muc_moderate`).
+
+Acceptance:
+- A retraction by the author of a logged message writes "Alice retracted a
+  message: “quote”" into the conversation; its fallback body is not shown;
+  by another sender, or from the room itself without moderation, nothing is
+  shown.
+- A moderation from the room's bare JID writes "Message from X removed by
+  moderator Y (reason): “quote”" into the room; from an occupant or in a 1:1
+  conversation it is dropped.
+- `/retract` sends the retract element with fallback and `<store/>` for the
+  last message of ours (stanza-id in a room); caps advertise
+  `urn:xmpp:message-retract:1`.
+
+## M14.6: Message replies (XEP-0461) (done)
+
+Status: implemented, receive only (ARCHITECTURE 7.15); sending replies is
+not implemented (no UI to pick a message). Tests: `unit-msgref_parse` (reply
+parse, unquote, body setter), `unit-msgref` (known, unknown and foreign
+originals, code points, XHTML, correction order, room),
+`tests/integration/test_msgref.sh`.
+
+Acceptance:
+- A reply with a `urn:xmpp:fallback:0` quote shows the quote cut and one line
+  `↪ Alice: “quote”` of the referenced message (from the log, else from the
+  fallback text) before the reply text.
+- A reply to an unknown message without fallback is shown unchanged; a
+  fallback with an invalid range is not cut; the quote only comes from the
+  conversation of the reply; markup in the quoted text is not interpreted.
+
+## M14.7: Occupant id (XEP-0421) for message references (done)
+
+Status: implemented (ARCHITECTURE 7.16). The author identity of corrections
+moved into one function, `x2_correct_sender()`, that corrections,
+retractions and reactions share. Tests: `unit-msgref` (one identity across a
+nick change for all three, other occupant, absent on the original, ignored in
+1:1, room without support), `unit-correct` (the helper),
+`tests/integration/test_msgref.sh` (retraction after a nick change, only when
+the test room advertises occupant-id).
+
+Acceptance:
+- In a room that advertises `urn:xmpp:occupant-id:0`, the same occupant
+  under a new nick can correct, retract and replace its reaction set; an
+  occupant that took the old nick cannot.
+- In a room that does not advertise it, an `<occupant-id/>` is ignored and
+  the nick decides, for all three; existing correction behavior is unchanged
+  (`unit-correct`, `integration-correct`).
+
+## M14.8: Displayed synchronization, outgoing (XEP-0490) (done)
+
+Design in ARCHITECTURE 7.17. Helper `ext/mds.c` driven by the markers module,
+pure builder `core/mds_proto.c`, account option `mds_sync`. Incoming
+sync is not possible with libpurple 2 (no way to clear a conversation's
+unread state from a prpl).
+
+Acceptance:
+- Focusing a 1:1 conversation publishes the newest trusted stanza-id of the
+  chat to `urn:xmpp:mds:displayed:0` under the contact's bare JID with the
+  XEP's publish-options; a second device reads back exactly that item
+  (`integration-mds`).
+- Focusing a room publishes the room's stanza-id under the room JID.
+- The same id is never published twice; a newer message replaces the item;
+  a second focus within 5 seconds is held back.
+- Nothing is published with the account option off or when the account's
+  disco#info lacks publish-options (`unit-mds_proto` for the payload).
+
+## M14.9: Spam reporting with blocking (XEP-0377) (done)
+
+Design in ARCHITECTURE 7.18. Module `spam` (`ext/spam.c`), builder
+`core/spam_proto.c`, one new hook `buddy_menu` in the registry.
+
+Acceptance:
+- The buddy context menu has "Report Spam and Block" (or "Block as Spam"
+  without server support for reports); `/spam` does the same in a 1:1
+  conversation; both ask for confirmation, and Cancel sends nothing
+  (`integration-spam`).
+- Confirming sends one XEP-0191 block whose item carries a XEP-0377 spam
+  report with the stanza-id of the contact's last message; the server
+  blocklist then lists the JID and the libpurple deny list matches.
+- A server without `urn:xmpp:reporting:1` receives a plain block, no report.
+- The payload builder is unit tested (`unit-spam_proto`).
+
+## M14.10: inline images from shared links (v0.3, done)
+
+Design in ARCHITECTURE 7.19. A link to an image (HTTP Upload URL, XEP-0066
+`jabber:x:oob`, or a bare `https` link) shows the picture in the conversation.
+
+Acceptance:
+- A message whose body is one image link (alone or with an equal OOB url) from
+  a contact in the roster is shown as text first and as a follow-up
+  `PURPLE_MESSAGE_IMAGES` line when the fetch is done; the same for our own
+  message from another device (carbon, archive, `SEND | REMOTE_SEND`), for our
+  own links (`SEND`) and with the original time and `DELAYED` for archive
+  results (`integration-inline_images`).
+- No picture, and no fetch, for a stranger, a link inside a sentence, a file
+  that is not an image although named like one, an extension-less link,
+  `aesgcm://`, and with the option off; rooms only with the rooms option
+  (default off); an own message reflected by a room is shown.
+- Size cap by account option (the head of a larger file is refused, the body
+  is never read), 30 second deadline, redirects only to https, no gzip, no
+  repeated `Content-Length`; magic bytes and header pixel size checked
+  (`unit-inline_img`, `unit-http_get`).
+- A catch-up of twelve links shows the newest ten pictures (two active, eight
+  queued); signing off with fetches running is clean.
+- Account options `inline_images` (on), `inline_images_rooms` (off),
+  `inline_images_max_kib` (5120).
+
+## M14.11: message styling (XEP-0393), receiving (v0.3, done)
+
+Design in ARCHITECTURE 7.20. Strong (`*`), emphasis (`_`), strike through
+(`~`), preformatted spans and blocks (graves) and quotations (`>`) in received
+messages show as bold, italic, strike through, monospace and gray quoted text;
+the directive characters stay visible.
+
+Acceptance:
+- The examples of the XEP render as specified and the invalid ones stay plain,
+  including nesting, lazy matching, white space rules (Unicode), code spans
+  that disable styling, blocks ended by the end of the parent block and nested
+  quotations (`unit-styling`).
+- A body without styling is shown exactly as before (the parser returns
+  nothing and the text is escaped by `message.c`); a body with markup
+  characters is escaped once, never twice, never as markup
+  (`unit-styling`, `integration-styling`).
+- `<unstyled/>`, XHTML-IM, error and headline messages are not styled; a
+  correction is styled after its "corrected: " prefix; links with underscores
+  stay intact (`integration-styling`).
+- Account option `styling` (on); the feature `urn:xmpp:styling:0` is
+  advertised exactly while it is on.
+- Sending is unchanged (XHTML-IM from Pidgin's formatting).
+
+## M14.12: Direct TLS via SRV (XEP-0368) (done)
+
+`ext/directtls.c` (connect hook) and `core/srvmerge.c`; design in
+ARCHITECTURE 7.21. Account option `direct_tls` (default on).
+
+Acceptance:
+- Without a connect server, `_xmpps-client._tcp` and `_xmpp-client._tcp`
+  are both resolved and tried in merged priority order, direct TLS first on
+  a tie (`unit-srvmerge`, `integration-directtls` case 1).
+- A dead target or a failed TLS handshake moves on to the next target
+  (`integration-directtls` cases 2 and 3); a rejected certificate stops.
+- SNI and certificate check use the XMPP domain, not the SRV target
+  (case 4: target given as an address).
+- Option off, connect server set, or old-style SSL: inherited path
+  unchanged (case 5; every other integration test sets a connect server).
+- XEP-0198 resumption reconnects through the same target logic (case 6:
+  `drop` on the direct TLS socket, resumed over direct TLS).
+
+## M14.13: SCRAM-SHA-256 and channel binding (done)
+
+`ext/sasl_scram.c`, `core/scram.c`, `core/certbind.c`; design in
+ARCHITECTURE 7.22. Replaces the inherited `auth_scram.c`.
+
+Acceptance:
+- RFC 5802 (SHA-1) and RFC 7677 (SHA-256) test vectors pass; channel
+  binding and `y` flag vectors cross-checked with Python (`unit-scram`).
+- tls-server-end-point values of ECDSA SHA-1/256/384 and RSA SHA-512
+  certificates match `openssl x509 -outform DER | shaNNNsum`; Ed25519 and
+  every truncation are refused (`unit-certbind`).
+- Hostile server messages are refused: short or foreign nonce, iteration
+  count outside 4096..1,000,000, `m=`, reordered or duplicate attributes,
+  bad base64, wrong or missing server signature (`unit-scram`).
+- Prosody 13: SHA-1 and SHA-256 keys log in (SCRAM-SHA-1 / SCRAM-SHA-256,
+  `-PLUS` with `tls-server-end-point` where the SSL plugin exposes the
+  peer certificate; libpurple's NSS plugin does not, then GS2 flag `n`),
+  no binding offer, wrong password refused (`integration-scram`).
+
+## M14.14: Client state indication (XEP-0352) (done)
+
+`ext/csi.c` and `core/csi.c`; design in ARCHITECTURE 7.23. Account option
+`csi` (default on).
+
+Acceptance:
+- With the server feature, away, extended away or idle sends `<inactive/>`
+  once, back to available and not idle sends `<active/>`; Prosody's session
+  shows the state (`integration-csi`, `unit-csi`).
+- Nothing is sent while active on a fresh session, nor with the option off
+  or without the server feature.
+- After a XEP-0198 resumption the current state is sent again.
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

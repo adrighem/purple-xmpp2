@@ -64,6 +64,7 @@ void filter_free(Filter *f)
 		return;
 	g_free(f->kind); g_free(f->conv); g_free(f->who); g_free(f->ctype);
 	g_free(f->cat); g_free(f->text); g_free(f->texteq);
+	g_free(f->html); g_free(f->htmleq);
 	g_free(f);
 }
 
@@ -86,6 +87,14 @@ Filter *filter_parse(const char *args, double default_timeout, char **err)
 			break;
 		if (g_str_has_prefix(p, "text=")) {
 			f->text = g_strdup(p + 5);
+			break;
+		}
+		if (g_str_has_prefix(p, "html=")) {
+			f->html = g_strdup(p + 5);
+			break;
+		}
+		if (g_str_has_prefix(p, "htmleq=")) {
+			f->htmleq = g_strdup(p + 7);
 			break;
 		}
 		if (g_str_has_prefix(p, "texteq=")) {
@@ -159,6 +168,10 @@ static gboolean ev_matches(const Filter *f, const Ev *e)
 	if (f->text && !strstr(e->text, f->text))
 		return FALSE;
 	if (f->texteq && strcmp(e->text, f->texteq))
+		return FALSE;
+	if (f->html && !strstr(e->html ? e->html : "", f->html))
+		return FALSE;
+	if (f->htmleq && strcmp(e->html ? e->html : "", f->htmleq))
 		return FALSE;
 	return TRUE;
 }

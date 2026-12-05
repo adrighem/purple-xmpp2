@@ -20,7 +20,7 @@
 #include "ext/x2types.h"
 
 /** Capacity of the registry; ext.c checks that the table fits. */
-#define X2_EXT_MAX 16
+#define X2_EXT_MAX 24
 
 struct _X2Stream {
 	/* Keys of recently seen and sent messages, see core/dedup.h */

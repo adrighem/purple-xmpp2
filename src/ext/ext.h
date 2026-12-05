@@ -60,6 +60,15 @@ typedef struct {
 	X2Verdict (*inbound)(JabberStream *js, X2Msg *m);
 	void (*outbound)(JabberStream *js, xmlnode *message, X2Out *o);
 	/*
+	 * The text of the <body/> of a message that is about to be delivered
+	 * (called from message.c, after the whole inbound chain): return it as
+	 * libpurple HTML in a newly allocated string, or NULL to leave it to the
+	 * plain text path.  @a text is the unescaped body (may be NULL), @a msg
+	 * the message stanza.  The first module returning non-NULL wins.  Never
+	 * trust @a text: every character must be escaped.
+	 */
+	char *(*body_html)(JabberStream *js, xmlnode *msg, const char *text);
+	/*
 	 * A room is about to be joined (jabber_join_chat()).  Return TRUE to
 	 * hold the join presence: the module then calls jabber_chat_send_join()
 	 * itself later (e.g. after the room's disco#info).  The first module
@@ -84,6 +93,32 @@ typedef struct {
 	 * The account MAM catch-up waits for it (ARCHITECTURE 5, 7.1).
 	 */
 	void (*carbons_settled)(JabberStream *js);
+	/*
+	 * The buddy list context menu of @a buddy is being built
+	 * (jabber_buddy_menu()): append PurpleMenuAction items to *menu.
+	 */
+	void (*buddy_menu)(JabberStream *js, PurpleBuddy *buddy, GList **menu);
+	/*
+	 * jabber_stream_connect() without a configured connect server (also
+	 * for each XEP-0198 resumption attempt): return TRUE to take over
+	 * resolving and connecting the transport.  The module then hands the
+	 * socket or TLS connection to jabber_login_callback() /
+	 * jabber_login_callback_ssl() and keeps pending work in
+	 * js->srv_query_data, js->connect_data or js->gsc, so the inherited
+	 * close paths cancel it.  The first module returning TRUE wins.
+	 */
+	gboolean (*connect)(JabberStream *js);
+	/*
+	 * Every <stream:features/> (before TLS, before and after SASL, and on
+	 * each resumption stream), before the inherited code acts on it.
+	 * Coming from our server, after TLS when TLS is used.
+	 */
+	void (*stream_features)(JabberStream *js, xmlnode *features);
+	/*
+	 * jabber_presence_send() ran while connected: the user's status or
+	 * idle time may have changed (also after a XEP-0198 resumption).
+	 */
+	void (*presence_update)(JabberStream *js);
 } X2Ext;
 
 /* Dispatchers, called from the inherited code. Safe with no modules. */
@@ -97,12 +132,19 @@ void x2_ext_server_info(JabberStream *js, const char *from, xmlnode *query);
 void x2_ext_pre_presence(JabberStream *js);
 void x2_ext_session_ready(JabberStream *js);
 void x2_ext_outbound(JabberStream *js, xmlnode *message, X2Out *o);
+/* NULL if no module renders the body (see body_html above) */
+char *x2_ext_body_html(JabberStream *js, xmlnode *msg, const char *text);
 /* TRUE if a module holds the join presence (see chat_joining above) */
 gboolean x2_ext_chat_joining(JabberStream *js, JabberChat *chat);
 void x2_ext_chat_join_presence(JabberStream *js, JabberChat *chat,
                                xmlnode *muc_x);
 void x2_ext_chat_joined(JabberStream *js, JabberChat *chat);
 void x2_ext_stream_closing(JabberStream *js);
+void x2_ext_buddy_menu(JabberStream *js, PurpleBuddy *buddy, GList **menu);
+/* TRUE if a module took over connecting (see connect above) */
+gboolean x2_ext_connect(JabberStream *js);
+void x2_ext_stream_features(JabberStream *js, xmlnode *features);
+void x2_ext_presence_update(JabberStream *js);
 
 /**
  * Called by the carbons module once per stream after its <enable/> IQ was

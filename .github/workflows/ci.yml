@@ -103,7 +103,7 @@ jobs:
       - name: Smoke and integration tests
         # Tests exit 77 when a prerequisite is missing, which ctest reports as skipped.
         run: |
-          xvfb-run -a ctest --test-dir build -L 'smoke|integration' \
+          xvfb-run -a ctest --test-dir build -L 'smoke|integration' -j 4 \
             --output-on-failure --no-tests=ignore
 
   packages:

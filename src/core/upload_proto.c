@@ -4,9 +4,11 @@
 /**
  * @file upload_proto.c XEP-0363 HTTP File Upload (pure logic)
  */
+#include <arpa/inet.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 
 #include "upload_proto.h"
 
@@ -287,6 +289,81 @@ x2_upload_url_parse(const char *url, X2UploadUrl *out, GError **error)
 		g_free(rest);
 	}
 	return TRUE;
+}
+
+/* Host order IPv4 address in a private, local or reserved range */
+static gboolean
+ipv4_is_local(guint32 a)
+{
+	return (a >> 24) == 0 || (a >> 24) == 10 || (a >> 24) == 127 ||
+	       (a >> 22) == (100u << 2 | 1) ||          /* 100.64.0.0/10 */
+	       (a >> 16) == (169u << 8 | 254) ||        /* 169.254.0.0/16 */
+	       (a >> 20) == (172u << 4 | 1) ||          /* 172.16.0.0/12 */
+	       (a >> 16) == (192u << 8 | 168) ||        /* 192.168.0.0/16 */
+	       (a >> 24) >= 224;                        /* multicast, reserved */
+}
+
+static gboolean
+ipv6_is_local(const struct in6_addr *a)
+{
+	static const guchar zero[10] = { 0 };
+
+	if (memcmp(a->s6_addr, zero, 10) == 0) {
+		/* :: and ::1 and the deprecated IPv4-compatible forms are refused
+		 * whole; IPv4-mapped (::ffff:a.b.c.d) follows the IPv4 ranges */
+		if (a->s6_addr[10] == 0 && a->s6_addr[11] == 0)
+			return TRUE;
+		if (a->s6_addr[10] == 0xff && a->s6_addr[11] == 0xff)
+			return ipv4_is_local(((guint32)a->s6_addr[12] << 24) |
+			                     ((guint32)a->s6_addr[13] << 16) |
+			                     ((guint32)a->s6_addr[14] << 8) |
+			                     a->s6_addr[15]);
+	}
+	return (a->s6_addr[0] & 0xfe) == 0xfc ||                  /* fc00::/7 */
+	       (a->s6_addr[0] == 0xfe && (a->s6_addr[1] & 0xc0) == 0x80);  /* fe80::/10 */
+}
+
+gboolean
+x2_upload_host_is_local(const char *host)
+{
+	char *h;
+	gsize n;
+	gboolean local = FALSE, numeric;
+	const char *p;
+
+	if (host == NULL || *host == '\0')
+		return TRUE;
+	h = g_ascii_strdown(host, -1);
+	n = strlen(h);
+	if (n > 0 && h[n - 1] == '.')  /* "localhost." is the same name */
+		h[--n] = '\0';
+
+	if (strchr(h, ':') != NULL) {
+		struct in6_addr a6;
+		char *zone = strchr(h, '%');
+
+		if (zone != NULL)
+			*zone = '\0';
+		local = !inet_pton(AF_INET6, h, &a6) || ipv6_is_local(&a6);
+	} else if (strcmp(h, "localhost") == 0 ||
+	           (n > 10 && strcmp(h + n - 10, ".localhost") == 0) ||
+	           strcmp(h, "localhost.localdomain") == 0 ||
+	           strcmp(h, "ip6-localhost") == 0 ||
+	           strcmp(h, "ip6-loopback") == 0) {
+		local = TRUE;
+	} else if (g_ascii_isdigit(h[0])) {
+		/* the resolver also reads 127.1, 0x7f.1 and 2130706433 */
+		struct in_addr a4;
+
+		numeric = TRUE;
+		for (p = h; *p != '\0'; p++)
+			if (!g_ascii_isxdigit(*p) && *p != '.' && *p != 'x')
+				numeric = FALSE;
+		if (numeric)
+			local = !inet_aton(h, &a4) || ipv4_is_local(ntohl(a4.s_addr));
+	}
+	g_free(h);
+	return local;
 }
 
 void

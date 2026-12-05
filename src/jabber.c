@@ -256,6 +256,9 @@ void jabber_stream_features_parse(JabberStream *js, xmlnode *packet)
 	const char *connection_security =
 		purple_account_get_string(account, "connection_security", JABBER_DEFAULT_REQUIRE_TLS);
 
+	/* xmpp2: modules note stream features (XEP-0352 csi) */
+	x2_ext_stream_features(js, packet);
+
 	if (xmlnode_get_child(packet, "starttls")) {
 		if (jabber_process_starttls(js, packet)) {
 			jabber_stream_set_state(js, JABBER_STREAM_INITIALIZING_ENCRYPTION);
@@ -719,7 +722,8 @@ jabber_recv_cb(gpointer data, gint source, PurpleInputCondition condition)
 	}
 }
 
-static void
+/* xmpp2: not static, the XEP-0368 module (ext/directtls.c) connects too */
+void
 jabber_login_callback_ssl(gpointer data, PurpleSslConnection *gsc,
 		PurpleInputCondition cond)
 {
@@ -743,7 +747,8 @@ jabber_login_callback_ssl(gpointer data, PurpleSslConnection *gsc,
 	jabber_stream_set_state(js, JABBER_STREAM_INITIALIZING_ENCRYPTION);
 }
 
-static void
+/* xmpp2: not static, see jabber_login_callback_ssl() */
+void
 jabber_login_callback(gpointer data, gint source, const gchar *error)
 {
 	PurpleConnection *gc = data;
@@ -772,7 +777,8 @@ jabber_login_callback(gpointer data, gint source, const gchar *error)
 	gc->inpa = purple_input_add(js->fd, PURPLE_INPUT_READ, jabber_recv_cb, gc);
 }
 
-static void
+/* xmpp2: not static, see jabber_login_callback_ssl() */
+void
 jabber_ssl_connect_failure(PurpleSslConnection *gsc, PurpleSslErrorType error,
 		gpointer data)
 {
@@ -996,6 +1002,9 @@ jabber_stream_connect(JabberStream *js)
 	if(connect_server[0]) {
 		jabber_login_connect(js, js->user->domain, connect_server,
 				purple_account_get_int(account, "port", 5222), TRUE);
+	} else if (x2_ext_connect(js)) {
+		/* xmpp2: a module (XEP-0368 direct TLS) resolves and connects */
+		return;
 	} else {
 		js->srv_query_data = purple_srv_resolve_account(account, "xmpp-client",
 				"tcp", js->user->domain, srv_resolved_cb, js);
