@@ -182,6 +182,7 @@ receive_out(Fixture *f, const char *xml)
 #define REACT(target, emojis) \
 	"<reactions xmlns='urn:xmpp:reactions:0' id='" target "'>" emojis \
 	"</reactions>"
+#define REPLACE(id) "<replace xmlns='urn:xmpp:message-correct:0' id='" id "'/>"
 #define EM(e) "<reaction>" e "</reaction>"
 #define THUMB "\xF0\x9F\x91\x8D"
 #define PARTY "\xF0\x9F\x8E\x89"
@@ -363,6 +364,225 @@ test_room_reaction_without_nick_ignored(Fixture *f, gconstpointer data)
 	g_assert_cmpint(seen.notices, ==, 0);
 }
 
+/* ---- retraction and moderation ---- */
+
+#define RETRACT(id) "<retract xmlns='urn:xmpp:message-retract:1' id='" id "'/>"
+#define FALLBACK_RETRACT \
+	"<fallback xmlns='urn:xmpp:fallback:0' " \
+	"for='urn:xmpp:message-retract:1'/>"
+#define MODERATED(by, inner) \
+	"<moderated xmlns='urn:xmpp:message-moderate:1' by='" by "'>" \
+	"<occupant-id xmlns='urn:xmpp:occupant-id:0' id='MOD'/></moderated>" inner
+#define MODERATION(id, by, reason) \
+	"<message xmlns='jabber:client' type='groupchat' from='" ROOM "' " \
+	"id='mod1'><retract xmlns='urn:xmpp:message-retract:1' id='" id "'>" \
+	MODERATED(by, "<reason>" reason "</reason>") "</retract></message>"
+
+static void
+test_retraction_by_author(Fixture *f, gconstpointer data)
+{
+	receive(f, CHAT("bob@localhost/p", "m1", "", "oops wrong chat"));
+	receive(f, CHAT("bob@localhost/p", "r1",
+	                RETRACT("m1") FALLBACK_RETRACT,
+	                "/me retracted a previous message, but it's unsupported "
+	                "by your client."));
+	/* the fallback body is never shown */
+	g_assert_cmpint(seen.count, ==, 1);
+	g_assert_cmpstr(seen.body, ==, "oops wrong chat");
+	g_assert_cmpint(seen.notices, ==, 1);
+	g_assert_cmpstr(seen.notice, ==,
+	                "bob@localhost retracted a message: " Q("oops wrong chat"));
+	/* the same retraction again (archive copy): silent */
+	receive(f, CHAT_NOBODY("bob@localhost/q", "r2", RETRACT("m1")));
+	g_assert_cmpint(seen.notices, ==, 1);
+}
+
+static void
+test_retraction_with_replace_is_only_a_retraction(Fixture *f, gconstpointer data)
+{
+	receive(f, CHAT("bob@localhost/p", "m1", "", "text"));
+	receive(f, CHAT("bob@localhost/p", "r1",
+	                RETRACT("m1") REPLACE("m1"), "ignored"));
+	g_assert_cmpint(seen.count, ==, 1);
+	g_assert_cmpint(seen.notices, ==, 1);
+}
+
+static void
+test_retraction_of_foreign_message_dropped(Fixture *f, gconstpointer data)
+{
+	/* in the conversation with bob, bob cannot retract what we wrote */
+	receive_out(f, "<message xmlns='jabber:client' type='chat' "
+	               "from='alice@localhost/phone' to='bob@localhost' id='o1'>"
+	               "<body>mine</body></message>");
+	receive(f, CHAT_NOBODY("bob@localhost/p", "r1", RETRACT("o1")));
+	g_assert_cmpint(seen.notices, ==, 0);
+	/* a message of another conversation is unknown here: only the sender
+	 * is named, never the text */
+	receive(f, CHAT("carol@localhost/p", "c1", "", "carol says"));
+	receive(f, CHAT_NOBODY("bob@localhost/p", "r2", RETRACT("c1")));
+	g_assert_cmpstr(seen.notice, ==, "bob@localhost retracted a message");
+}
+
+static void
+test_retraction_of_unknown_message_names_only_the_sender(Fixture *f,
+                                                         gconstpointer data)
+{
+	receive(f, CHAT_NOBODY("bob@localhost/p", "r1", RETRACT("never-seen")));
+	g_assert_cmpint(seen.count, ==, 0);
+	g_assert_cmpstr(seen.notice, ==, "bob@localhost retracted a message");
+}
+
+static void
+test_retraction_text_escaped(Fixture *f, gconstpointer data)
+{
+	receive(f, CHAT("bob@localhost/p", "m1", "", "&lt;i&gt;x&lt;/i&gt;"));
+	receive(f, CHAT_NOBODY("bob@localhost/p", "r1", RETRACT("m1")));
+	g_assert_cmpstr(seen.notice, ==, "bob@localhost retracted a message: "
+	                Q("&lt;i&gt;x&lt;/i&gt;"));
+}
+
+static void
+test_own_retraction_from_other_device(Fixture *f, gconstpointer data)
+{
+	receive_out(f, "<message xmlns='jabber:client' type='chat' "
+	               "from='alice@localhost/phone' to='bob@localhost' id='o1'>"
+	               "<body>mine</body></message>");
+	receive_out(f, "<message xmlns='jabber:client' type='chat' "
+	               "from='alice@localhost/phone' to='bob@localhost' id='o2'>"
+	               RETRACT("o1") "</message>");
+	g_assert_cmpstr(seen.notice, ==, "You retracted a message: " Q("mine"));
+}
+
+static void
+test_room_retraction_by_author_stanza_id(Fixture *f, gconstpointer data)
+{
+	receive(f, GROUP("bob", "g1", SID("S1"), "room oops"));
+	/* another occupant cannot retract it */
+	receive(f, GROUP_NOBODY("mallory", "g2", RETRACT("S1")));
+	g_assert_cmpint(seen.notices, ==, 0);
+	receive(f, GROUP_NOBODY("bob", "g3", RETRACT("S1")));
+	g_assert_cmpint(seen.notices, ==, 1);
+	g_assert_true(seen.notice_room);
+	g_assert_cmpstr(seen.notice, ==,
+	                "bob retracted a message: " Q("room oops"));
+}
+
+static void
+test_room_retraction_occupant_id(Fixture *f, gconstpointer data)
+{
+	receive(f, GROUP("bob", "g1", SID("S1") OCC("B"), "room oops"));
+	/* somebody who took bob's old nick is not the author */
+	receive(f, GROUP_NOBODY("bob", "g2", OCC("X") RETRACT("S1")));
+	g_assert_cmpint(seen.notices, ==, 0);
+	/* the author under a new nick is */
+	receive(f, GROUP_NOBODY("robert", "g3", OCC("B") RETRACT("S1")));
+	g_assert_cmpint(seen.notices, ==, 1);
+	g_assert_cmpstr(seen.notice, ==,
+	                "robert retracted a message: " Q("room oops"));
+}
+
+static void
+test_room_retraction_occupant_id_needs_room_support(Fixture *f, gconstpointer data)
+{
+	room_has_occupant_id = FALSE;
+	receive(f, GROUP("bob", "g1", SID("S1") OCC("B"), "room oops"));
+	/* mallory claims bob's occupant-id: the room does not strip those */
+	receive(f, GROUP_NOBODY("mallory", "g2", OCC("B") RETRACT("S1")));
+	g_assert_cmpint(seen.notices, ==, 0);
+	receive(f, GROUP_NOBODY("bob", "g3", OCC("Z") RETRACT("S1")));
+	g_assert_cmpint(seen.notices, ==, 1);
+}
+
+static void
+test_room_itself_cannot_retract_as_author(Fixture *f, gconstpointer data)
+{
+	receive(f, GROUP("bob", "g1", SID("S1"), "room oops"));
+	receive(f, "<message xmlns='jabber:client' type='groupchat' from='" ROOM
+	           "' id='g2'>" RETRACT("S1") "</message>");
+	g_assert_cmpint(seen.count, ==, 1);
+	g_assert_cmpint(seen.notices, ==, 0);
+}
+
+static void
+test_moderation_by_room(Fixture *f, gconstpointer data)
+{
+	receive(f, GROUP("bob", "g1", SID("S1"), "buy my stuff"));
+	receive(f, MODERATION("S1", ROOM "/carol", "spam"));
+	g_assert_cmpint(seen.count, ==, 1);
+	g_assert_cmpint(seen.notices, ==, 1);
+	g_assert_true(seen.notice_room);
+	g_assert_cmpstr(seen.notice, ==, "Message from bob removed by moderator "
+	                "carol (spam): " Q("buy my stuff"));
+	/* once */
+	receive(f, MODERATION("S1", ROOM "/carol", "spam"));
+	g_assert_cmpint(seen.notices, ==, 1);
+}
+
+static void
+test_moderation_unknown_message_and_no_reason(Fixture *f, gconstpointer data)
+{
+	receive(f, "<message xmlns='jabber:client' type='groupchat' from='" ROOM
+	           "' id='m'><retract xmlns='urn:xmpp:message-retract:1' id='S7'>"
+	           "<moderated xmlns='urn:xmpp:message-moderate:1'/></retract>"
+	           "</message>");
+	g_assert_cmpstr(seen.notice, ==, "A message was removed by a moderator");
+}
+
+static void
+test_moderation_reason_escaped(Fixture *f, gconstpointer data)
+{
+	receive(f, GROUP("bob", "g1", SID("S1"), "x"));
+	receive(f, MODERATION("S1", ROOM "/carol", "&lt;b&gt;bad&lt;/b&gt;"));
+	g_assert_cmpstr(seen.notice, ==, "Message from bob removed by moderator "
+	                "carol (&lt;b&gt;bad&lt;/b&gt;): " Q("x"));
+}
+
+static void
+test_moderation_by_other_room_names_no_moderator(Fixture *f, gconstpointer data)
+{
+	receive(f, GROUP("bob", "g1", SID("S1"), "x"));
+	receive(f, MODERATION("S1", "other@elsewhere/carol", "r"));
+	g_assert_cmpstr(seen.notice, ==,
+	                "Message from bob removed by a moderator (r): " Q("x"));
+}
+
+static void
+test_moderation_from_occupant_dropped(Fixture *f, gconstpointer data)
+{
+	receive(f, GROUP("bob", "g1", SID("S1"), "x"));
+	/* mallory dresses up as the room, but the sender is room/mallory */
+	receive(f, "<message xmlns='jabber:client' type='groupchat' from='" ROOM
+	           "/mallory' id='f'><retract xmlns='urn:xmpp:message-retract:1' "
+	           "id='S1'><moderated xmlns='urn:xmpp:message-moderate:1' by='"
+	           ROOM "/carol'/></retract></message>");
+	g_assert_cmpint(seen.count, ==, 1);
+	g_assert_cmpint(seen.notices, ==, 0);
+}
+
+static void
+test_moderation_in_1to1_dropped(Fixture *f, gconstpointer data)
+{
+	receive(f, CHAT("bob@localhost/p", "m1", "", "x"));
+	receive(f, CHAT_NOBODY("bob@localhost/p", "f",
+	        "<retract xmlns='urn:xmpp:message-retract:1' id='m1'>"
+	        "<moderated xmlns='urn:xmpp:message-moderate:1' "
+	        "by='bob@localhost/p'/></retract>"));
+	g_assert_cmpint(seen.notices, ==, 0);
+}
+
+static void
+test_moderation_experimental_form(Fixture *f, gconstpointer data)
+{
+	receive(f, GROUP("bob", "g1", SID("S1"), "x"));
+	receive(f, "<message xmlns='jabber:client' type='groupchat' from='" ROOM
+	           "' id='m'><apply-to xmlns='urn:xmpp:fasten:0' id='S1'>"
+	           "<moderated xmlns='urn:xmpp:message-moderate:0' by='" ROOM
+	           "/carol'><retract xmlns='urn:xmpp:message-retract:0'/>"
+	           "<reason>old</reason></moderated></apply-to></message>");
+	g_assert_cmpstr(seen.notice, ==, "Message from bob removed by moderator "
+	                "carol (old): " Q("x"));
+}
+
 /* ---- the message /react and /retract take ---- */
 
 static void
@@ -486,6 +706,24 @@ main(int argc, char **argv)
 	T("reaction/room-occupant-id-unsupported",
 	  test_room_occupant_id_ignored_without_room_support);
 	T("reaction/room-no-nick", test_room_reaction_without_nick_ignored);
+	T("retract/author", test_retraction_by_author);
+	T("retract/with-replace", test_retraction_with_replace_is_only_a_retraction);
+	T("retract/foreign", test_retraction_of_foreign_message_dropped);
+	T("retract/unknown", test_retraction_of_unknown_message_names_only_the_sender);
+	T("retract/escaped", test_retraction_text_escaped);
+	T("retract/own-device", test_own_retraction_from_other_device);
+	T("retract/room", test_room_retraction_by_author_stanza_id);
+	T("retract/room-occupant-id", test_room_retraction_occupant_id);
+	T("retract/room-occupant-id-unsupported",
+	  test_room_retraction_occupant_id_needs_room_support);
+	T("retract/room-itself", test_room_itself_cannot_retract_as_author);
+	T("moderate/room", test_moderation_by_room);
+	T("moderate/unknown", test_moderation_unknown_message_and_no_reason);
+	T("moderate/escaped", test_moderation_reason_escaped);
+	T("moderate/other-room", test_moderation_by_other_room_names_no_moderator);
+	T("moderate/occupant", test_moderation_from_occupant_dropped);
+	T("moderate/1to1", test_moderation_in_1to1_dropped);
+	T("moderate/experimental", test_moderation_experimental_form);
 	T("last/1to1", test_last_received_1to1);
 	T("last/room-stanza-id", test_last_received_room_needs_stanza_id);
 	T("last/untrusted-stanza-id", test_untrusted_room_stanza_id_not_used);

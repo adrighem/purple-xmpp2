@@ -515,6 +515,28 @@ Acceptance:
   origin-id or id (1:1) or the room's stanza-id (room) of the last message
   received; `urn:xmpp:reactions:0` is in disco and caps.
 
+## M14.3: Message retraction (XEP-0424) and moderation (XEP-0425) (done)
+
+Status: implemented (ARCHITECTURE 7.12), receive and `/retract`; sending a
+moderation is not implemented. Tests: `unit-msgref_parse` (parse of the
+current and experimental forms, build, fallback consistency), `unit-msgref`
+(author checks in 1:1 and room, occupant-id, forged and genuine moderation,
+escaping, once), `tests/integration/test_msgref.sh` (1:1, room, `/retract`,
+caps; moderation only as the negative case, the test server has no
+`mod_muc_moderate`).
+
+Acceptance:
+- A retraction by the author of a logged message writes "Alice retracted a
+  message: “quote”" into the conversation; its fallback body is not shown;
+  by another sender, or from the room itself without moderation, nothing is
+  shown.
+- A moderation from the room's bare JID writes "Message from X removed by
+  moderator Y (reason): “quote”" into the room; from an occupant or in a 1:1
+  conversation it is dropped.
+- `/retract` sends the retract element with fallback and `<store/>` for the
+  last message of ours (stanza-id in a room); caps advertise
+  `urn:xmpp:message-retract:1`.
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

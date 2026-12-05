@@ -9,6 +9,7 @@
 #include "x2test.h"
 
 #include "corrlog.h"
+#include "fallback.h"
 #include "msgref_parse.h"
 #include "reactlog.h"
 
@@ -235,6 +236,151 @@ test_reactions_build_empty_and_invalid(void)
 	g_assert_null(x2_reactions_new_message("bob@x", FALSE, "o1", bad));
 }
 
+/* ---- retraction and moderation ---- */
+
+#define RMSG(inner) "<message xmlns='jabber:client'>" inner "</message>"
+
+static void
+test_retract_parse(void)
+{
+	xmlnode *m = parse(RMSG("<retract xmlns='urn:xmpp:message-retract:1' "
+	                        "id='m1'/>"));
+	X2Retract t;
+
+	g_assert_true(x2_retract_parse(m, &t));
+	g_assert_cmpstr(t.id, ==, "m1");
+	g_assert_null(t.reason);
+	g_assert_false(t.moderated);
+	g_assert_null(t.by);
+	x2_retract_clear(&t);
+	xmlnode_free(m);
+}
+
+static void
+test_retract_parse_reason(void)
+{
+	xmlnode *m = parse(RMSG("<retract xmlns='urn:xmpp:message-retract:1' "
+	                        "id='m1'><reason>wrong person</reason></retract>"));
+	X2Retract t;
+
+	g_assert_true(x2_retract_parse(m, &t));
+	g_assert_cmpstr(t.reason, ==, "wrong person");
+	g_assert_false(t.moderated);
+	x2_retract_clear(&t);
+	xmlnode_free(m);
+}
+
+static void
+test_retract_parse_moderated(void)
+{
+	xmlnode *m = parse(RMSG("<retract xmlns='urn:xmpp:message-retract:1' "
+		"id='S1'><moderated xmlns='urn:xmpp:message-moderate:1' "
+		"by='room@muc.x/macbeth'><occupant-id "
+		"xmlns='urn:xmpp:occupant-id:0' id='dd72'/></moderated>"
+		"<reason>spam</reason></retract>"));
+	X2Retract t;
+
+	g_assert_true(x2_retract_parse(m, &t));
+	g_assert_cmpstr(t.id, ==, "S1");
+	g_assert_true(t.moderated);
+	g_assert_cmpstr(t.by, ==, "room@muc.x/macbeth");
+	g_assert_cmpstr(t.reason, ==, "spam");
+	x2_retract_clear(&t);
+	xmlnode_free(m);
+}
+
+static void
+test_retract_parse_moderated_without_by(void)
+{
+	xmlnode *m = parse(RMSG("<retract xmlns='urn:xmpp:message-retract:1' "
+		"id='S1'><moderated xmlns='urn:xmpp:message-moderate:1'/></retract>"));
+	X2Retract t;
+
+	g_assert_true(x2_retract_parse(m, &t));
+	g_assert_true(t.moderated);
+	g_assert_null(t.by);
+	x2_retract_clear(&t);
+	xmlnode_free(m);
+}
+
+static void
+test_retract_parse_experimental_forms(void)
+{
+	X2Retract t;
+	xmlnode *m = parse(RMSG("<apply-to xmlns='urn:xmpp:fasten:0' id='m1'>"
+		"<retract xmlns='urn:xmpp:message-retract:0'/></apply-to>"));
+
+	g_assert_true(x2_retract_parse(m, &t));
+	g_assert_cmpstr(t.id, ==, "m1");
+	g_assert_false(t.moderated);
+	x2_retract_clear(&t);
+	xmlnode_free(m);
+
+	m = parse(RMSG("<apply-to xmlns='urn:xmpp:fasten:0' id='S1'>"
+		"<moderated xmlns='urn:xmpp:message-moderate:0' by='room@x/mod'>"
+		"<retract xmlns='urn:xmpp:message-retract:0'/>"
+		"<reason>off topic</reason></moderated></apply-to>"));
+	g_assert_true(x2_retract_parse(m, &t));
+	g_assert_true(t.moderated);
+	g_assert_cmpstr(t.by, ==, "room@x/mod");
+	g_assert_cmpstr(t.reason, ==, "off topic");
+	x2_retract_clear(&t);
+	xmlnode_free(m);
+
+	/* apply-to of something else (XEP-0422 fastening) is not a retraction */
+	m = parse(RMSG("<apply-to xmlns='urn:xmpp:fasten:0' id='m1'>"
+		"<flag xmlns='urn:x'/></apply-to>"));
+	g_assert_false(x2_retract_parse(m, &t));
+	xmlnode_free(m);
+}
+
+static void
+test_retract_parse_rejects(void)
+{
+	X2Retract t;
+	xmlnode *m;
+
+	m = parse(RMSG("<body>x</body>"));
+	g_assert_false(x2_retract_parse(m, &t));
+	xmlnode_free(m);
+	m = parse(RMSG("<retract xmlns='urn:xmpp:message-retract:1'/>"));
+	g_assert_false(x2_retract_parse(m, &t));
+	xmlnode_free(m);
+	m = parse(RMSG("<retract xmlns='urn:xmpp:message-retract:1' id=''/>"));
+	g_assert_false(x2_retract_parse(m, &t));
+	xmlnode_free(m);
+	m = parse(RMSG("<retract xmlns='urn:other' id='m1'/>"));
+	g_assert_false(x2_retract_parse(m, &t));
+	xmlnode_free(m);
+}
+
+static void
+test_retract_build(void)
+{
+	xmlnode *m = x2_retract_new_message("bob@x/r", FALSE, "orig-1");
+	X2Retract t;
+	char *removed = NULL;
+
+	g_assert_cmpstr(xmlnode_get_attrib(m, "type"), ==, "chat");
+	g_assert_true(x2_retract_parse(m, &t));
+	g_assert_cmpstr(t.id, ==, "orig-1");
+	g_assert_false(t.moderated);
+	x2_retract_clear(&t);
+	g_assert_nonnull(xmlnode_get_child_with_namespace(m, "store",
+	                                                   X2_NS_HINTS));
+	/* the body is a fallback for the retraction: a client that knows it
+	 * can strip all of it */
+	g_assert_true(x2_fallback_strip(m, X2_NS_RETRACT, &removed));
+	g_assert_cmpstr(removed, ==, X2_RETRACT_FALLBACK_BODY);
+	g_free(removed);
+	xmlnode_free(m);
+
+	m = x2_retract_new_message("room@x", TRUE, "S1");
+	g_assert_cmpstr(xmlnode_get_attrib(m, "type"), ==, "groupchat");
+	g_assert_null(xmlnode_get_child_with_namespace(m, "store", X2_NS_HINTS));
+	xmlnode_free(m);
+}
+
 /* ---- reaction log ---- */
 
 static void
@@ -350,6 +496,14 @@ main(int argc, char **argv)
 	g_test_add_func("/reactions/parse-capped", test_reactions_parse_capped);
 	g_test_add_func("/reactions/build", test_reactions_build);
 	g_test_add_func("/reactions/build-edge", test_reactions_build_empty_and_invalid);
+	g_test_add_func("/retract/parse", test_retract_parse);
+	g_test_add_func("/retract/reason", test_retract_parse_reason);
+	g_test_add_func("/retract/moderated", test_retract_parse_moderated);
+	g_test_add_func("/retract/moderated-no-by",
+	                test_retract_parse_moderated_without_by);
+	g_test_add_func("/retract/experimental", test_retract_parse_experimental_forms);
+	g_test_add_func("/retract/rejects", test_retract_parse_rejects);
+	g_test_add_func("/retract/build", test_retract_build);
 	g_test_add_func("/reactlog/verdicts", test_reactlog_verdicts);
 	g_test_add_func("/reactlog/keys", test_reactlog_keys_are_independent);
 	g_test_add_func("/reactlog/bounded", test_reactlog_bounded);

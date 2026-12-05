@@ -19,6 +19,10 @@
 #define X2_NS_RETRACT "urn:xmpp:message-retract:1"
 #define X2_NS_MODERATE "urn:xmpp:message-moderate:1"
 #define X2_NS_REPLY "urn:xmpp:reply:0"
+/* the experimental forms of XEP-0424/0425 that older servers still send */
+#define X2_NS_FASTEN "urn:xmpp:fasten:0"
+#define X2_NS_RETRACT_0 "urn:xmpp:message-retract:0"
+#define X2_NS_MODERATE_0 "urn:xmpp:message-moderate:0"
 #define X2_NS_HINTS "urn:xmpp:hints"
 
 /** At most this many reactions of one message are used. */
@@ -87,5 +91,47 @@ char *x2_reactions_canonical(const X2Reactions *r);
 xmlnode *x2_reactions_new_message(const char *to, gboolean groupchat,
                                   const char *target,
                                   const char *const *emojis);
+
+/* ---- XEP-0424 retraction, XEP-0425 moderation ---- */
+
+/** Body of the fallback message we send with a retraction (XEP-0424). */
+#define X2_RETRACT_FALLBACK_BODY \
+	"/me retracted a previous message, but it's unsupported by your client."
+
+typedef struct {
+	char *id;          /* the message retracted */
+	char *reason;      /* optional text, or NULL */
+	gboolean moderated; /* a moderator's retraction (XEP-0425), not the author's */
+	char *by;          /* moderator as the room names it, or NULL */
+} X2Retract;
+
+/**
+ * Parses a retraction: <retract xmlns='urn:xmpp:message-retract:1' id=X/>,
+ * with a <moderated xmlns='urn:xmpp:message-moderate:1' by=OCCUPANT/> child
+ * when a moderator removed the message, and an optional <reason/> in either.
+ * The experimental forms are understood too: <apply-to
+ * xmlns='urn:xmpp:fasten:0' id=X/> holding <retract
+ * xmlns='urn:xmpp:message-retract:0'/> or <moderated
+ * xmlns='urn:xmpp:message-moderate:0' by=OCCUPANT/>.
+ *
+ * This only reads the stanza: whether the sender may retract the message,
+ * or the room really sent a moderation, is for the caller to decide.
+ *
+ * @return FALSE if there is no retraction or its id is missing, empty or
+ *         longer than X2_MSGREF_ID_MAX; @a out is then untouched.
+ *         Release with x2_retract_clear().
+ */
+gboolean x2_retract_parse(const xmlnode *message, X2Retract *out);
+
+void x2_retract_clear(X2Retract *r);
+
+/**
+ * Builds the retraction of the message @a id for @a to, with the fallback
+ * indication and body (XEP-0428), without id and origin-id.  @a id is the
+ * stanza-id of the room in a group chat, else the origin-id or id.  A 1:1
+ * message also gets a <store/> hint.
+ */
+xmlnode *x2_retract_new_message(const char *to, gboolean groupchat,
+                                const char *id);
 
 #endif /* XMPP2_CORE_MSGREF_PARSE_H_ */

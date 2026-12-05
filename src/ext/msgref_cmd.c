@@ -20,6 +20,7 @@
 #include "util.h"
 
 #include "core/jid.h"
+#include "core/sid.h"
 #include "ext/correct.h"
 #include "ext/mam.h"
 #include "ext/msgref.h"
@@ -27,6 +28,7 @@
 #define DBG "xmpp2-msgref"
 
 static PurpleCmdId react_id;
+static PurpleCmdId retract_id;
 
 static PurpleCmdRet
 fail(char **error, const char *msg)
@@ -52,14 +54,24 @@ split_emojis(const char *args)
 	return (char **)g_ptr_array_free(kept, FALSE);
 }
 
-/* Gives @a msg its ids, sends it, and keeps a 1:1 copy out of a catch-up */
+/*
+ * Gives @a msg its id and origin-id, sends it, and keeps a 1:1 copy out of a
+ * catch-up.  Not x2_msg_prepare_outgoing(): the outbound hooks are for
+ * messages the user wrote.  They would make a retraction (it has a fallback
+ * body) the message /correct or /retract take next, ask for a receipt, and
+ * raise the tick signal.
+ */
 static void
 send_message(JabberStream *js, xmlnode *msg, const char *peer,
              gboolean groupchat)
 {
-	x2_msg_prepare_outgoing(js, msg);
+	char *id = x2_sid_new_id();
+
+	xmlnode_set_attrib(msg, "id", id);
+	x2_sid_add_origin_id(msg, id);
 	if (!groupchat)
-		x2_mam_note_sent(js, peer, xmlnode_get_attrib(msg, "id"));
+		x2_mam_note_sent(js, peer, id);
+	g_free(id);
 	jabber_send(js, msg);
 }
 
@@ -144,9 +156,76 @@ cmd_react(PurpleConversation *conv, const gchar *cmd, gchar **args,
 	return PURPLE_CMD_RET_OK;
 }
 
+/* The line for our own retraction in 1:1 (a room echoes it) */
+static void
+show_own_retraction(JabberStream *js, const char *peer, const char *id)
+{
+	X2CorrectState *cs = x2_correct_state(js);
+	X2CorrInfo info = { NULL, NULL };
+	char *quote = NULL, *text;
+
+	/* so that a copy from the archive stays silent */
+	if (!x2_msgref_retraction_is_new(js, peer, id))
+		return;
+	if (cs != NULL && x2_corrlog_info(cs->log, peer, id, &info) &&
+	    info.text != NULL)
+		quote = x2_msgref_snippet(info.text, X2_MSGREF_QUOTE_CP);
+	text = x2_msgref_text_retract(NULL, TRUE, quote);
+	x2_msgref_notice(js, peer, FALSE, time(NULL), FALSE, text);
+	g_free(text);
+	g_free(quote);
+}
+
+static PurpleCmdRet
+cmd_retract(PurpleConversation *conv, const gchar *cmd, gchar **args,
+            gchar **error, void *data)
+{
+	PurpleConnection *gc = purple_conversation_get_gc(conv);
+	JabberStream *js = gc ? purple_connection_get_protocol_data(gc) : NULL;
+	gboolean chat = purple_conversation_get_type(conv) == PURPLE_CONV_TYPE_CHAT;
+	const char *name = purple_conversation_get_name(conv);
+	char *peer, *id;
+	xmlnode *msg;
+
+	if (x2_msgref_state(js) == NULL)
+		return fail(error, _("Not connected."));
+
+	peer = x2_msg_peer_of(js, name, chat ? "groupchat" : "chat", NULL);
+	id = g_strdup(x2_msgref_last_own(js, peer));
+	if (id == NULL) {
+		g_free(peer);
+		return fail(error, chat
+		            ? _("There is no message of yours in this room to "
+		                "retract (it must have been sent in this session "
+		                "and echoed by the room with an id).")
+		            : _("There is no message of yours in this conversation "
+		                "to retract (it must have been sent in this "
+		                "session)."));
+	}
+
+	msg = x2_retract_new_message(name, chat, id);
+	send_message(js, msg, peer, chat);
+	if (!chat)
+		show_own_retraction(js, peer, id);
+	x2_msgref_forget_own(js, peer);
+	purple_debug_info(DBG, "sent retraction of %s in %s\n", id, peer);
+	xmlnode_free(msg);
+	g_free(id);
+	g_free(peer);
+	return PURPLE_CMD_RET_OK;
+}
+
 void
 x2_msgref_cmd_register(void)
 {
+	retract_id = purple_cmd_register("retract", "", PURPLE_CMD_P_PRPL,
+	                                 PURPLE_CMD_FLAG_IM | PURPLE_CMD_FLAG_CHAT |
+	                                 PURPLE_CMD_FLAG_PRPL_ONLY |
+	                                 PURPLE_CMD_FLAG_ALLOW_WRONG_ARGS,
+	                                 XMPP2_PRPL_ID, cmd_retract,
+	                                 _("retract:  Retract your last message "
+	                                   "in this conversation (XEP-0424)"),
+	                                 NULL);
 	react_id = purple_cmd_register("react", "s", PURPLE_CMD_P_PRPL,
 	                               PURPLE_CMD_FLAG_IM | PURPLE_CMD_FLAG_CHAT |
 	                               PURPLE_CMD_FLAG_PRPL_ONLY |
@@ -161,6 +240,9 @@ x2_msgref_cmd_register(void)
 void
 x2_msgref_cmd_unregister(void)
 {
+	if (retract_id != 0)
+		purple_cmd_unregister(retract_id);
+	retract_id = 0;
 	if (react_id != 0)
 		purple_cmd_unregister(react_id);
 	react_id = 0;

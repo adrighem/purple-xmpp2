@@ -6,6 +6,7 @@
  */
 #include <string.h>
 
+#include "fallback.h"
 #include "msgref_parse.h"
 
 /* ---- text helpers ---- */
@@ -197,6 +198,118 @@ x2_reactions_new_message(const char *to, gboolean groupchat,
 	}
 	if (!groupchat) {
 		/* archive it even where the server knows nothing of reactions */
+		c = xmlnode_new_child(msg, "store");
+		xmlnode_set_namespace(c, X2_NS_HINTS);
+	}
+	return msg;
+}
+
+/* ---- XEP-0424 retraction, XEP-0425 moderation ---- */
+
+static char *
+child_text(const xmlnode *parent, const char *name)
+{
+	xmlnode *c = parent ? xmlnode_get_child(parent, name) : NULL;
+	char *t = c ? xmlnode_get_data(c) : NULL;
+
+	if (t != NULL && *t == '\0') {
+		g_free(t);
+		t = NULL;
+	}
+	return t;
+}
+
+/* The reason sits in <moderated/>, in <retract/> or beside them */
+static char *
+find_reason(const xmlnode *a, const xmlnode *b, const xmlnode *c)
+{
+	char *r = child_text(a, "reason");
+
+	if (r == NULL)
+		r = child_text(b, "reason");
+	if (r == NULL)
+		r = child_text(c, "reason");
+	return r;
+}
+
+gboolean
+x2_retract_parse(const xmlnode *message, X2Retract *out)
+{
+	xmlnode *r, *mod, *fasten;
+	const char *id, *by = NULL;
+	gboolean moderated = FALSE;
+	char *reason;
+
+	g_return_val_if_fail(message != NULL && out != NULL, FALSE);
+
+	r = xmlnode_get_child_with_namespace(message, "retract", X2_NS_RETRACT);
+	if (r != NULL) {
+		id = xmlnode_get_attrib(r, "id");
+		mod = xmlnode_get_child_with_namespace(r, "moderated",
+		                                       X2_NS_MODERATE);
+		moderated = mod != NULL;
+		by = mod ? xmlnode_get_attrib(mod, "by") : NULL;
+		reason = find_reason(r, mod, NULL);
+	} else {
+		fasten = xmlnode_get_child_with_namespace(message, "apply-to",
+		                                          X2_NS_FASTEN);
+		if (fasten == NULL)
+			return FALSE;
+		id = xmlnode_get_attrib(fasten, "id");
+		mod = xmlnode_get_child_with_namespace(fasten, "moderated",
+		                                       X2_NS_MODERATE_0);
+		r = xmlnode_get_child_with_namespace(mod ? mod : fasten,
+		                                     "retract", X2_NS_RETRACT_0);
+		if (r == NULL)
+			return FALSE;
+		moderated = mod != NULL;
+		by = mod ? xmlnode_get_attrib(mod, "by") : NULL;
+		reason = find_reason(mod, fasten, r);
+	}
+	if (!id_valid(id)) {
+		g_free(reason);
+		return FALSE;
+	}
+
+	out->id = g_strdup(id);
+	out->reason = reason;
+	out->moderated = moderated;
+	out->by = (by != NULL && *by != '\0') ? g_strdup(by) : NULL;
+	return TRUE;
+}
+
+void
+x2_retract_clear(X2Retract *r)
+{
+	if (r == NULL)
+		return;
+	g_free(r->id);
+	g_free(r->reason);
+	g_free(r->by);
+	memset(r, 0, sizeof(*r));
+}
+
+xmlnode *
+x2_retract_new_message(const char *to, gboolean groupchat, const char *id)
+{
+	xmlnode *msg, *c;
+
+	g_return_val_if_fail(to != NULL && *to != '\0', NULL);
+	g_return_val_if_fail(id_valid(id), NULL);
+
+	msg = xmlnode_new("message");
+	xmlnode_set_attrib(msg, "to", to);
+	xmlnode_set_attrib(msg, "type", groupchat ? "groupchat" : "chat");
+	c = xmlnode_new_child(msg, "retract");
+	xmlnode_set_namespace(c, X2_NS_RETRACT);
+	xmlnode_set_attrib(c, "id", id);
+	/* no children: the whole body is the fallback (XEP-0428) */
+	c = xmlnode_new_child(msg, "fallback");
+	xmlnode_set_namespace(c, X2_NS_FALLBACK);
+	xmlnode_set_attrib(c, "for", X2_NS_RETRACT);
+	c = xmlnode_new_child(msg, "body");
+	xmlnode_insert_data(c, X2_RETRACT_FALLBACK_BODY, -1);
+	if (!groupchat) {
 		c = xmlnode_new_child(msg, "store");
 		xmlnode_set_namespace(c, X2_NS_HINTS);
 	}

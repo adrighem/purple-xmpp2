@@ -46,3 +46,54 @@ x2_msgref_text_reaction(const char *who, gboolean self, const char *emojis,
 	g_free(q);
 	return text;
 }
+
+char *
+x2_msgref_text_retract(const char *who, gboolean self, const char *quote)
+{
+	char *w = esc(who), *q = esc(quote), *text;
+
+	if (quote != NULL)
+		text = self ? g_strdup_printf(_("You retracted a message: "
+		                                "\xE2\x80\x9C%s\xE2\x80\x9D"), q)
+		            : g_strdup_printf(_("%s retracted a message: "
+		                                "\xE2\x80\x9C%s\xE2\x80\x9D"), w, q);
+	else
+		text = self ? g_strdup(_("You retracted a message"))
+		            : g_strdup_printf(_("%s retracted a message"), w);
+	g_free(w);
+	g_free(q);
+	return text;
+}
+
+char *
+x2_msgref_text_moderated(const char *author, const char *moderator,
+                         const char *reason, const char *quote)
+{
+	char *a = esc(author), *m = esc(moderator);
+	char *r = esc(reason), *q = esc(quote);
+	GString *s = g_string_new(NULL);
+	char *part;
+
+	if (author != NULL && moderator != NULL)
+		part = g_strdup_printf(_("Message from %s removed by moderator %s"),
+		                       a, m);
+	else if (author != NULL)
+		part = g_strdup_printf(_("Message from %s removed by a moderator"),
+		                       a);
+	else if (moderator != NULL)
+		part = g_strdup_printf(_("A message was removed by moderator %s"),
+		                       m);
+	else
+		part = g_strdup(_("A message was removed by a moderator"));
+	g_string_append(s, part);
+	if (reason != NULL)
+		g_string_append_printf(s, " (%s)", r);
+	if (quote != NULL)
+		g_string_append_printf(s, ": \xE2\x80\x9C%s\xE2\x80\x9D", q);
+	g_free(part);
+	g_free(a);
+	g_free(m);
+	g_free(r);
+	g_free(q);
+	return g_string_free(s, FALSE);
+}

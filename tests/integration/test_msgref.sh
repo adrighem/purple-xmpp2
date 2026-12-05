@@ -109,3 +109,77 @@ disconnect
 SCRIPT
 wait "$RBOB_PID" || { cat "$WORK/rbob.log" >&2; fail "peer did not see the room reaction of /react"; }
 pass "room reaction by stanza-id, /react in a room"
+
+# ---- XEP-0424 retraction, XEP-0425 moderation ----
+NS_T="urn:xmpp:message-retract:1"
+NS_M="urn:xmpp:message-moderate:1"
+FB="<fallback xmlns='urn:xmpp:fallback:0' for='$NS_T'/><body>/me retracted a previous message, but it's unsupported by your client.</body>"
+
+# 5. Retraction by the author: a notice instead of a deleted line, the
+# fallback body is not shown.
+peer_bg "$WORK/bob3.log" bob --stay 40 --do "sleep 8" \
+	--do "raw <message to='alice@localhost' type='chat' id='rt1'><body>oops-1</body></message>" \
+	--do "sleep 1" \
+	--do "raw <message to='alice@localhost' type='chat' id='rt2'><retract xmlns='$NS_T' id='rt1'/>$FB<store xmlns='urn:xmpp:hints'/></message>"
+run_harness alice <<SCRIPT
+connect 30
+expect-ev timeout=25 kind=recv conv=bob@localhost texteq=oops-1
+expect-ev timeout=10 kind=system conv=bob@localhost text=retracted a message: “oops-1”
+sleep 2
+no-ev kind=recv text=unsupported by your client
+count-ev kind=system n=1 text=retracted a message
+logcount bob@localhost retracted a message 1
+disconnect
+SCRIPT
+pass "retraction shown as a notice, fallback body hidden"
+
+# 6. /retract: the peer gets <retract id=...> with the id of our last
+# message, fallback body included, caps advertise the namespaces.
+peer_bg "$WORK/bob4.log" bob --stay 40 \
+	--do "bind M1 (?s)<message[^>]* id=['\"]([^'\"]+)['\"][^>]*>(?:(?!</message>).)*<body>mine-1</body>" \
+	--do "expect-stanza (?s)<retract[^>]* id=['\"]\${M1}['\"].*unsupported by your client" \
+	--do "disco alice@localhost/harness" \
+	--do "sleep 2"
+BOB_PID=$PEER_PID
+run_harness alice <<SCRIPT
+connect 30
+send bob@localhost mine-1
+sleep 1
+cmd bob@localhost retract
+sleep 3
+expect-ev kind=system conv=bob@localhost text=You retracted a message: “mine-1”
+disconnect
+SCRIPT
+wait "$BOB_PID" || { cat "$WORK/bob4.log" >&2; fail "peer did not see the retraction of /retract"; }
+grep -q "PEER-FEATURE $NS_T" "$WORK/bob4.log" || fail "caps lack $NS_T"
+grep -q "PEER-FEATURE urn:xmpp:fallback:0" "$WORK/bob4.log" || fail "caps lack fallback"
+pass "/retract sends <retract id=...> with fallback, caps advertise $NS_T"
+
+# 7. Room: the author retracts by the room's stanza-id, another occupant
+# cannot, and an occupant cannot pass for the room (moderation is the room's
+# own message, which the test server cannot be made to send: no
+# mod_muc_moderate in the Debian package).
+peer_bg "$WORK/rbob2.log" bob --stay 40 --do "join $ROOM bobnick" \
+	--do "sleep 12" \
+	--do "groupsend $ROOM room-oops" \
+	--do "bind S2 (?s)<body>room-oops</body>.*?<stanza-id[^>]* id=['\"]([^'\"]+)['\"]" \
+	--do "sleep 6" \
+	--do "raw <message to='$ROOM' type='groupchat' id='gr1'><retract xmlns='$NS_T' id='\${S2}'/>$FB</message>"
+peer_bg "$WORK/rcarol2.log" carol --stay 40 --do "join $ROOM carolnick" \
+	--do "sleep 16" \
+	--do "bind S2 (?s)<body>room-oops</body>.*?<stanza-id[^>]* id=['\"]([^'\"]+)['\"]" \
+	--do "raw <message to='$ROOM' type='groupchat' id='cr1'><retract xmlns='$NS_T' id='\${S2}'/>$FB</message>" \
+	--do "raw <message to='$ROOM' type='groupchat' id='cr2'><retract xmlns='$NS_T' id='\${S2}'><moderated xmlns='$NS_M' by='$ROOM/carolnick'/><reason>fake</reason></retract>$FB</message>"
+run_harness alice <<SCRIPT
+connect 30
+join $ROOM alicenick
+expect-ev timeout=25 kind=recv ctype=chat text=room-oops
+expect-ev timeout=25 kind=system ctype=chat text=bobnick retracted a message: “room-oops”
+no-ev kind=system ctype=chat text=carolnick retracted
+no-ev kind=system ctype=chat text=removed by
+no-ev kind=recv ctype=chat text=unsupported by your client
+count-ev kind=system ctype=chat n=1 text=retracted a message
+leave $ROOM
+disconnect
+SCRIPT
+pass "room retraction by the author only, forged moderation ignored"

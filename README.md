@@ -30,6 +30,7 @@ the server archive and shows it in the right conversation, in order, once.
 | Chat markers | XEP-0333 | 1:1 chats: `displayed` is sent when you focus the conversation; signal `xmpp2-marker` |
 | Message correction | XEP-0308 | Corrections show as a new "corrected:" line; `/correct TEXT` fixes your last message |
 | Message reactions | XEP-0444 | Reactions appear as a notice line ("Alice reacted 👍 to: “…”") in 1:1 chats and rooms; `/react EMOJI ...` reacts to the last message received, `/react` alone takes yours back |
+| Message retraction, moderation | XEP-0424, XEP-0425 | A retracted or moderated message is announced by a notice line (the original line stays, libpurple cannot delete it); `/retract` takes back your last message |
 | Account migration from the built-in plugin | | Copies accounts, buddy list and room bookmarks |
 | Delivery and read ticks in Pidgin | XEP-0184, XEP-0333 | Optional Pidgin plugin `pidgin-xmpp2-ticks` (new in v0.2.0): ✓ after your sent line when delivered, ✓✓ when displayed; see [Ticks in Pidgin](#ticks-in-pidgin) |
 
@@ -92,8 +93,11 @@ transfer proxies, custom smileys), the Advanced tab has:
 - A reaction is a notice line, not a badge under the message. In a room you
   can only react to messages the room stamped with an id (rooms with message
   archive, XEP-0359).
-- No OMEMO or other end-to-end encryption, no message retraction or replies
-  yet.
+- A retracted or moderated message stays in the window and the log; a notice
+  follows it. Moderating a message from this plugin is not possible yet, only
+  receiving a moderation. `/retract` takes back messages sent in this
+  session.
+- No OMEMO or other end-to-end encryption, no message replies yet.
 - Dropped from the fork: Google Talk extensions, Jingle (voice and video), BOSH,
   Cyrus SASL, and DIGEST-MD5. Use the built-in plugin if you need them.
 - Requires libpurple 2.14 or newer (tested on 2.14.12 and 2.14.14).

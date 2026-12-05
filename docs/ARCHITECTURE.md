@@ -154,11 +154,12 @@ src/
     peerutil.c          caps policy, subscription gate, notice line (receipts, markers)
     correct.c           XEP-0308 inbound check, marker, outbound hook
     correct_cmd.c       /correct command
-    msgref.c            XEP-0444 reactions (and later retraction, replies):
-                        inbound hook, bookkeeping, outbound hook
+    msgref.c            XEP-0444 reactions, XEP-0424/0425 retraction and
+                        moderation (and later replies): inbound hook,
+                        bookkeeping, outbound hook
     msgref_text.c       texts of the notices (escaping, gettext)
     msgref_show.c       notice into a conversation, display names
-    msgref_cmd.c        /react command
+    msgref_cmd.c        /react and /retract commands
     upload.c            XEP-0363 (PurpleXfer glue)
     migrate.c           clone prpl-jabber accounts
   core/                 NEW  pure logic: glib + xmlnode.h only, no purple core,
@@ -175,7 +176,8 @@ src/
     replace_parse.c     correction element parse/build, sender identity, marker
     corrlog.c           bounded (conversation, id) -> author log, last sent id,
                         and (conversation, id) -> display name and text excerpt
-    msgref_parse.c      reactions parse/build, text excerpt for quoting
+    msgref_parse.c      reactions, retraction/moderation parse/build, text
+                        excerpt for quoting
     reactlog.c          bounded reaction set per (conversation, message, sender)
     fallback.c          XEP-0428 fallback ranges: strip them from the body
     upload_proto.c      slot request/response, HTTP PUT request, status line
@@ -1031,6 +1033,57 @@ line is written at once and the message is remembered for the archive dedup
 hook); a room echoes our reaction and the echo writes the line. The module
 advertises `urn:xmpp:reactions:0` because it can send them.
 
+### 7.12 Message retraction (XEP-0424) and moderation (XEP-0425)
+
+Same module and hook as 7.11. libpurple cannot delete a line that was
+written, so a retraction is a notice, never a removal.
+
+Receive. A message with `<retract xmlns='urn:xmpp:message-retract:1' id=X/>`
+is consumed; its body is the XEP-0428 fallback for clients that do not know
+retractions and is never shown (a `<replace/>` in it is ignored: it is only
+a retraction). The experimental forms (`urn:xmpp:fasten:0` apply-to with
+`urn:xmpp:message-retract:0` / `urn:xmpp:message-moderate:0`) are read too.
+
+- By the author: accepted if `X` was logged in the same conversation from
+  the same author as the retraction's sender: bare JID in 1:1, in a room
+  occupant-id (7.14) else full JID, the rule of corrections (7.6). Notice:
+  "Alice retracted a message: “quote…”" ("You retracted…" for our other
+  device). Another author in the conversation: dropped (consumed, a warning
+  in `xmpp2-msgref`), no notice. An original that was never logged (older
+  than the session, or another conversation) cannot be checked: the notice
+  names the retracting sender only ("Alice retracted a message"), never text.
+  In a room the sender must be an occupant: a retraction from the bare room
+  JID that is not a moderation is dropped. `X` is the room's stanza-id in a
+  room (only trusted ones are logged) and the origin-id or id in 1:1.
+- By a moderator (a `<moderated xmlns='urn:xmpp:message-moderate:1' by=.../>`
+  child, XEP-0425): accepted only if the message is `type='groupchat'` and
+  its `from` is exactly the bare JID of the room (`X2Msg::archive`): the
+  room announces a moderation itself, an occupant's `room/nick` is not the
+  room. Anything else is dropped with a warning, also a moderation in 1:1.
+  Notice: "Message from Alice removed by moderator Bob (reason): “quote…”".
+  The author's name and the quote come from the log (without them: "a
+  message"), the moderator is the resource of `by` when `by` is in this
+  room (else "a moderator"), the reason is cut to 120 code points.
+
+The notice for a message is shown once (a bounded set of 1024
+conversation/id pairs), so the live copy, a carbon and the archive copy do
+not repeat it. All names, quotes and reasons are escaped.
+
+Send. `/retract` takes back our newest message of the conversation: in 1:1
+the message's id (also its origin-id, as we send them alike), in a room the
+stanza-id learned from the room's echo of that message (the outbound hook
+remembers its origin-id, the echo carries it with the stanza-id), so it works
+for messages sent in this session and echoed by the room. A correction is
+not an original: the retraction names the first message (XEP-0424). The
+message carries the retract element, `<fallback for=...>` without children
+(whole body) with the body "/me retracted a previous message, but it's
+unsupported by your client.", and a `<store/>` hint in 1:1. It gets an id and
+origin-id directly, not through `x2_msg_prepare_outgoing()`: the outbound
+hooks are for what the user wrote (the fallback must not become the next
+`/correct` target, ask for a receipt, or emit the tick signal). Advertises
+`urn:xmpp:message-retract:1` and `urn:xmpp:fallback:0`. Sending a moderation
+(the XEP-0425 IQ) is not implemented.
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -1051,6 +1104,10 @@ advertises `urn:xmpp:reactions:0` because it can send them.
   `disco#items` and our own bare JID; never for contacts or foreign
   domains (5).
 - Corrections: sender must match the original sender (7.6).
+- Retraction: only the author of the original (same conversation, same
+  sender identity) may retract; a moderation counts only from the bare JID
+  of the room it is in (7.12). A fallback body of a retraction is never
+  shown.
 - Reactions: the reaction target is looked up only in the conversation the
   message came in; the set is keyed by sender identity (occupant-id only
   from a room that advertises it, else the full JID). Everything shown

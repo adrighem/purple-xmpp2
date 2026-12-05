@@ -20,6 +20,7 @@
 #include <time.h>
 #include <glib.h>
 
+#include "core/dedup.h"
 #include "core/msgref_parse.h"
 #include "core/reactlog.h"
 #include "ext/ext.h"
@@ -39,6 +40,8 @@ typedef struct {
 	GHashTable *own_ref;
 	/* room -> id of our newest message that the room has not echoed yet */
 	GHashTable *own_pending;
+	X2Dedup *retracted;        /* "conversation\nid" of messages already
+	                            * reported as retracted */
 } X2MsgrefState;
 
 X2MsgrefState *x2_msgref_state(JabberStream *js);
@@ -65,6 +68,28 @@ void x2_msgref_forget_own(JabberStream *js, const char *peer);
  */
 char *x2_msgref_text_reaction(const char *who, gboolean self,
                               const char *emojis, const char *quote);
+
+/**
+ * "Alice retracted a message: 'quote'" (@a quote may be NULL);
+ * "You retracted..." when @a self.
+ */
+char *x2_msgref_text_retract(const char *who, gboolean self,
+                             const char *quote);
+
+/**
+ * "Message from Alice removed by moderator Bob (reason): 'quote'".
+ * Every argument may be NULL; without a name the sentence says "a
+ * moderator" or "a message".
+ */
+char *x2_msgref_text_moderated(const char *author, const char *moderator,
+                               const char *reason, const char *quote);
+
+/**
+ * Remembers that the message @a id of @a peer was reported as retracted.
+ * @return FALSE if it was reported already (then show nothing).
+ */
+gboolean x2_msgref_retraction_is_new(JabberStream *js, const char *peer,
+                                     const char *id);
 
 /* ---- msgref_show.c: libpurple side ---- */
 

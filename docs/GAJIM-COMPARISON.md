@@ -19,8 +19,8 @@ or `have` (inherited, kept).
 | Last message correction | 0308 | no | yes | done (v0.1.0: receive as "corrected:" line, `/correct`) |
 | Displayed sync across devices | 0490 | no | yes | later |
 | Fallback indication | 0428 | no | yes | done (v0.3; helper for replies and retractions) |
-| Message retraction | 0424 | no | yes | later |
-| Moderation (MUC) | 0425 | no | yes | later |
+| Message retraction | 0424 | no | yes | done (v0.3: notice line, `/retract`) |
+| Moderation (MUC) | 0425 | no | yes | done (v0.3: receive as notice; sending moderation later) |
 | Reactions | 0444 | no | yes | done (v0.3: shown as a notice line, `/react`) |
 | Replies | 0461 | no | yes | later |
 | Occupant id | 0421 | no | yes | later (used if present for corrections) |
