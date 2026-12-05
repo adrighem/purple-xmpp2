@@ -64,6 +64,59 @@ test_head_interim_skipped(void)
 	x2_http_head_clear(&h);
 }
 
+/* The head is parsed again from the start on every feed.  An interim head
+ * with strings (type, location) must not stay behind in the caller's head
+ * when the final head is still incomplete: one copy per feed adds up to
+ * hundreds of MB for a head fed byte by byte.  ASan/LSan sees the leak, the
+ * asserts the stale state. */
+static void
+test_head_interim_then_split(void)
+{
+	GString *loc = g_string_new(NULL);
+	char *wire;
+	gsize i, n;
+	X2HttpHead h;
+
+	g_string_append_len(loc, "https://h.example/", 18);
+	for (i = 0; i < 4000; i++)
+		g_string_append_c(loc, 'a');
+	wire = g_strdup_printf("HTTP/1.1 102 Processing" CRLF
+	                       "Content-Type: image/png" CRLF "Location: %s" CRLF CRLF
+	                       "HTTP/1.1 200 OK" CRLF "Content-Length: 1" CRLF CRLF,
+	                       loc->str);
+	n = strlen(wire);
+	memset(&h, 0, sizeof(h));
+	for (i = 0; i + 1 < n; i++) {
+		X2HttpHeadState st = x2_http_head_parse(wire, i, &h);
+
+		if (st == X2_HTTP_HEAD_DONE)
+			break;
+		g_assert_cmpint(st, ==, X2_HTTP_HEAD_MORE);
+		g_assert_null(h.type);
+		g_assert_null(h.location);
+	}
+	g_assert_cmpint(x2_http_head_parse(wire, n, &h), ==, X2_HTTP_HEAD_DONE);
+	g_assert_cmpint(h.status, ==, 200);
+	x2_http_head_clear(&h);
+	g_free(wire);
+	g_string_free(loc, TRUE);
+}
+
+static void
+test_head_nul_refused(void)
+{
+	X2HttpHead h;
+	const char r[] = "HTTP/1.1 200 OK" CRLF "X-A: a\0b" CRLF
+	                 "Content-Length: 5" CRLF CRLF;
+	const char r2[] = "HTTP/1.1 200 OK" CRLF "Content-Length: 5" CRLF
+	                  "Location: /a\0.png" CRLF CRLF;
+
+	g_assert_cmpint(x2_http_head_parse(r, sizeof(r) - 1, &h), ==,
+	                X2_HTTP_HEAD_BAD);
+	g_assert_cmpint(x2_http_head_parse(r2, sizeof(r2) - 1, &h), ==,
+	                X2_HTTP_HEAD_BAD);
+}
+
 static void
 test_head_too_many_interim(void)
 {
@@ -671,6 +724,9 @@ main(int argc, char **argv)
 	g_test_add_func("/http_get/head/ok", test_head_ok);
 	g_test_add_func("/http_get/head/incremental", test_head_incremental);
 	g_test_add_func("/http_get/head/interim", test_head_interim_skipped);
+	g_test_add_func("/http_get/head/interim-then-split",
+	                test_head_interim_then_split);
+	g_test_add_func("/http_get/head/nul", test_head_nul_refused);
 	g_test_add_func("/http_get/head/too-many-interim",
 	                test_head_too_many_interim);
 	g_test_add_func("/http_get/head/bad", test_head_bad);

@@ -1465,7 +1465,11 @@ uploads; an untrusted certificate makes libpurple ask the user), `http` only
 when allowed. It sends `Accept-Encoding: identity` and refuses a response that
 is encoded anyway, refuses a repeated or malformed `Content-Length`,
 `Content-Length` together with chunked, and any `Transfer-Encoding` other than
-`chunked`; it follows at most three redirects (`301`, `302`, `303`, `307`,
+`chunked`, and a head with a NUL byte (it would end a header early in the C
+string code); an interim `1xx` head is skipped and its strings are freed
+before the next parse (the head is parsed again from the start on every
+feed, so a stale copy per feed would be a leak of megabytes per byte
+received); it follows at most three redirects (`301`, `302`, `303`, `307`,
 `308`; `Location` absolute or an absolute path) and never one to `http` unless
 plain http is allowed, so a redirect cannot downgrade; it stops at a status
 other than 200, a type it does not want and a `Content-Length` over the cap
@@ -1785,7 +1789,9 @@ never sent before the roster (the hook only runs while connected).
   one link (and equal to the OOB url if there is one); https only unless
   the plaintext option is on, also across redirects (three at most); a
   size cap, a deadline and a pixel cap; magic bytes and header size checked
-  before the image reaches the decoder; no URL or body in the logs.
+  before the image reaches the decoder; no URL or body in the logs.  A
+  response head with a NUL byte is refused and an interim `1xx` head never
+  survives into the next parse (no per-feed leak).
 - SCRAM (7.22): server nonce must extend the client nonce; iteration
   count 4096..1,000,000; unknown mandatory extensions and malformed or
   reordered attributes refused; server signature compared in constant

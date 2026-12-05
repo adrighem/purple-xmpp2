@@ -160,11 +160,18 @@ x2_http_head_parse(const char *buf, gsize len, X2HttpHead *head)
 	for (;;) {
 		gssize end = find_blank(buf, len, off);
 
-		if (end < 0)
+		if (end < 0) {
+			/* an interim head parsed earlier must not leak: the caller
+			 * feeds the whole buffer again and the entry memset would
+			 * forget the strings */
+			x2_http_head_clear(head);
 			return len - off > X2_HTTP_HEAD_MAX ? X2_HTTP_HEAD_BAD
 			                                    : X2_HTTP_HEAD_MORE;
+		}
 		x2_http_head_clear(head);
+		/* a NUL would end the head early in the C string code below */
 		if ((gsize)end - off > X2_HTTP_HEAD_MAX ||
+		    memchr(buf + off, '\0', (gsize)end - off) != NULL ||
 		    !parse_one_head(buf + off, (gsize)end - off, head)) {
 			x2_http_head_clear(head);
 			return X2_HTTP_HEAD_BAD;
