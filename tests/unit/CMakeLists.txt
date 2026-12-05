@@ -32,6 +32,7 @@ x2_unit_test(upload)
 x2_unit_test(upload_http)
 x2_unit_test(receipt_parse)
 x2_unit_test(migrate_map)
+x2_unit_test(mds_proto)
 
 # The X2Msg pipeline: real ext.c, msgctx.c and jutil.c against the module
 # table and stubs in test_msgctx.c.

@@ -150,7 +150,8 @@ src/
     mam_muc.c           XEP-0313 rooms: disco before join, history, join
     statefile.c         persistence glue: path, debounce, account-removed
     receipts.c          XEP-0184
-    markers.c           XEP-0333
+    markers.c           XEP-0333, and the focus trigger of mds.c
+    mds.c               XEP-0490 outgoing: state, publication (called from markers.c)
     peerutil.c          caps policy, subscription gate, notice line (receipts, markers)
     correct.c           XEP-0308 inbound check, marker, outbound hook
     correct_cmd.c       /correct command
@@ -170,6 +171,7 @@ src/
     replace_parse.c     correction element parse/build, sender identity, marker
     corrlog.c           bounded (conversation, id) -> author log, last sent id
     upload_proto.c      slot request/response, HTTP PUT request, status line
+    mds_proto.c         XEP-0490 PEP publication with publish-options
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
   tickmap.c             pure logic: tick states, glyphs, bounded LRU id map
   tickbuf.c             GtkTextBuffer only: marks, glyph insert, delete-range
@@ -951,6 +953,46 @@ the view was rebuilt; a contact that answers without the request caps
 a test hook (`XMPP2_TEST_HOOKS`, `XMPP2_TICKS_TEST_PEER`) sends a line and
 logs the view's text after each update.
 
+### 7.10 Displayed synchronization (XEP-0490), outgoing half (implemented)
+
+Helper `ext/mds.c`, called from `ext/markers.c`; no registry entry of its
+own (the state lives in the markers module's per-stream data, the module
+hooks `server_info`, `account_options` and `inbound` of markers.c just
+forward). The incoming half is out of scope: libpurple 2 has no API for a
+prpl to clear the unread state of a conversation, so a `displayed` item
+published by another device cannot mark anything read in Pidgin.
+
+State: per conversation (bare contact JID, bare room JID, never a MUC
+private message), the newest message with a body and a trusted stanza-id
+(7.3) by `ts`, plus the archive that stamped it and what was last published;
+at most 256 conversations, least recently updated dropped. `markers_inbound`
+calls `x2_mds_note()` for every message (live, carbon, MAM, rooms), before
+its own marker handling and whatever the presence subscription.
+
+Trigger: the `conversation-updated` handler of markers.c (7.5) now accepts
+IM and chat conversations. When Pidgin resets `unseen-count` to 0 it calls
+`x2_mds_focused(name)` and, for IMs only, sends the 0333 `displayed`. The
+publication is one PEP item in node `urn:xmpp:mds:displayed:0`, item id the
+conversation's bare JID, payload `<displayed><stanza-id by=ARCHIVE
+id=STANZA_ID/></displayed>` (by = our own bare JID for 1:1, the room JID for
+groupchat), with publish-options `pubsub#persist_items=true`,
+`pubsub#max_items=max`, `pubsub#send_last_published_item=never` and
+`pubsub#access_model=whitelist` (`core/mds_proto.c`, unit tested).
+
+It is sent only if (a) the account option "Sync read state to other devices"
+(`xmpp2_mds_sync`, default on) is set, (b) the disco#info of our own account
+lists `http://jabber.org/protocol/pubsub#publish-options` (arrives through
+`server_info` from our bare JID, so a foreign entity cannot switch it on),
+(c) a trusted stanza-id is known, (d) it differs from the last one published
+for that conversation, and (e) the conversation was not published less than
+5 seconds ago (`X2_MDS_THROTTLE_SEC`; a held-back id goes out at the next
+focus). An error reply to a publication (for example the node exists with
+other settings) switches synchronization off for the session. Debug category
+`xmpp2-mds`. Known limits: a message that arrives in an already focused
+window does not reset `unseen-count`, so it is published at the next reset
+(as in 7.5); the room's stanza-id is trusted only after the room's disco#info
+advertised `urn:xmpp:sid:0` or MAM (7.3). Test: `integration-mds`.
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -972,6 +1014,11 @@ logs the view's text after each update.
   domains (5).
 - Corrections: sender must match the original sender (7.6).
 - Receipts only to roster contacts with subscription, never for MAM/carbons.
+- MDS: only stanza-ids that passed the trust rule of 7.3 are published, never
+  a foreign `@id`; the item id is the bare JID of a conversation, never a MUC
+  private message's full JID; publication needs the capability seen in our own
+  account's disco#info; nothing is read from the node (no incoming half), so
+  no remote device can change local state.
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.
 

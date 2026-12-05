@@ -482,6 +482,24 @@ Acceptance:
   `pidgin` and the same `purple-xmpp2` version; `purple-xmpp2` itself has no
   GTK dependency.
 
+## M14.1: Displayed synchronization, outgoing (XEP-0490) (done)
+
+Design in ARCHITECTURE 7.10. Helper `ext/mds.c` driven by the markers module,
+pure builder `core/mds_proto.c`, account option `xmpp2_mds_sync`. Incoming
+sync is not possible with libpurple 2 (no way to clear a conversation's
+unread state from a prpl).
+
+Acceptance:
+- Focusing a 1:1 conversation publishes the newest trusted stanza-id of the
+  chat to `urn:xmpp:mds:displayed:0` under the contact's bare JID with the
+  XEP's publish-options; a second device reads back exactly that item
+  (`integration-mds`).
+- Focusing a room publishes the room's stanza-id under the room JID.
+- The same id is never published twice; a newer message replaces the item;
+  a second focus within 5 seconds is held back.
+- Nothing is published with the account option off or when the account's
+  disco#info lacks publish-options (`unit-mds_proto` for the payload).
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

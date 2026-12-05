@@ -57,7 +57,7 @@ default HTTP port + 1).
   `--resource`, `--feature NS` (advertise a caps feature), `send|sendr|sendmany|correct|raw`,
   `groupsend|groupsendmany` (rooms), `wait|nowait`,
   `expect-stanza|no-stanza|count-stanza|expect-out` (regex on raw stanzas),
-  `receipts|markers|carbons on|off`, `bind NAME REGEX` (store group 1 of a stanza, `${NAME}` in later actions), `mam`, `disco`, `join`, `upload`,
+  `receipts|markers|carbons on|off`, `bind NAME REGEX` (store group 1 of a stanza, `${NAME}` in later actions), `mam`, `disco`, `join`, `pep-get NODE [ITEM]` (own PEP items), `upload`,
   `sha256`, `befriend`, `abort`, `--stay SECS`. It can send while the harness
   is offline, which is the basis for MAM catch-up tests.
 - `lib.sh` has shared helpers. A feature test is just:

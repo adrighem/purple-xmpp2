@@ -30,6 +30,7 @@ the server archive and shows it in the right conversation, in order, once.
 | Chat markers | XEP-0333 | 1:1 chats: `displayed` is sent when you focus the conversation; signal `xmpp2-marker` |
 | Message correction | XEP-0308 | Corrections show as a new "corrected:" line; `/correct TEXT` fixes your last message |
 | Account migration from the built-in plugin | | Copies accounts, buddy list and room bookmarks |
+| Displayed sync to other devices | XEP-0490 | Focusing a 1:1 chat or room publishes the newest message as read, so Gajim, Conversations or Dino mark it read too. Outgoing only (Pidgin cannot be told to clear its unread state); account option "Sync read state to other devices" (default on) |
 | Delivery and read ticks in Pidgin | XEP-0184, XEP-0333 | Optional Pidgin plugin `pidgin-xmpp2-ticks` (new in v0.2.0): ✓ after your sent line when delivered, ✓✓ when displayed; see [Ticks in Pidgin](#ticks-in-pidgin) |
 
 ### How offline messages work
@@ -64,6 +65,7 @@ transfer proxies, custom smileys), the Advanced tab has:
 | Show delivery and read notices | off | Prints "Message delivered." style lines in the conversation |
 | Allow unencrypted file upload | off | `allow_plain_http_upload`; permits `http://` upload slots |
 | Resume the session after a network drop | on | `sm_resume`; XEP-0198 resumption as a silent reconnect |
+| Sync read state to other devices | on | `xmpp2_mds_sync`; publishes what you read (XEP-0490), outgoing only
 
 ### Limitations
 

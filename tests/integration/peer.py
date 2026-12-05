@@ -38,6 +38,9 @@ Queries:
   disco [JID]               print "PEER-FEATURE <ns>" (default: the server)
   streamfeatures            print negotiated stream features
   join ROOM NICK / leave ROOM
+  pep-get NODE [ITEM]       own PEP node (all items, or ITEM): prints
+                            "PEER-PEP item=ID by=ARCHIVE id=STANZA_ID" per
+                            XEP-0490 item, or "PEER-PEP none"
 Files (no aiohttp needed):
   upload PATH [DOMAIN]      XEP-0363 slot request + PUT, prints "PEER-URL <get url>"
   sha256 URL                GET URL, prints "PEER-SHA256 <hex>"
@@ -68,6 +71,9 @@ NS_RECEIPTS = "urn:xmpp:receipts"
 NS_MARKERS = "urn:xmpp:chat-markers:0"
 NS_UPLOAD = "urn:xmpp:http:upload:0"
 NS_REPLACE = "urn:xmpp:message-correct:0"
+NS_PUBSUB = "http://jabber.org/protocol/pubsub"
+NS_MDS = "urn:xmpp:mds:displayed:0"
+NS_SID = "urn:xmpp:sid:0"
 NS_DISCO = "http://jabber.org/protocol/disco#info"
 
 
@@ -337,6 +343,30 @@ class Peer(slixmpp.ClientXMPP):
         room = slixmpp.JID(rest)
         nick = self.plugin["xep_0045"].our_nicks.get(room, "peer")
         self.plugin["xep_0045"].leave_muc(room, nick)
+
+    async def act_pep_get(self, rest: str) -> None:
+        node, _, item = rest.partition(" ")
+        iq = self.make_iq_get(ito=self.boundjid.bare)
+        items = ET.fromstring(
+            f"<pubsub xmlns='{NS_PUBSUB}'><items node='{node}'/></pubsub>")
+        if item:
+            ET.SubElement(items[0], "item", {"id": item})
+        iq.xml.append(items)
+        try:
+            reply = await iq.send(timeout=self.timeout)
+        except slixmpp.exceptions.IqError:
+            print("PEER-PEP none", flush=True)
+            return
+        found = False
+        for it in reply.xml.iter(f"{{{NS_PUBSUB}}}item"):
+            disp = it.find(f"{{{NS_MDS}}}displayed")
+            sid = None if disp is None else disp.find(f"{{{NS_SID}}}stanza-id")
+            if sid is not None:
+                found = True
+                print(f"PEER-PEP item={it.get('id')} by={sid.get('by')} "
+                      f"id={sid.get('id')}", flush=True)
+        if not found:
+            print("PEER-PEP none", flush=True)
 
     async def act_filesha(self, rest: str) -> None:
         digest = hashlib.sha256(Path(rest).read_bytes()).hexdigest()

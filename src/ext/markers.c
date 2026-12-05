@@ -7,7 +7,9 @@
  * Outgoing 1:1 messages are markable.  Incoming markable messages are
  * remembered per contact; when the conversation is read (Pidgin resets its
  * unseen count, signal conversation-updated) one "displayed" marker goes out
- * for the newest of them.  Incoming markers raise "xmpp2-marker".
+ * for the newest of them.  Incoming markers raise "xmpp2-marker".  The same
+ * focus event (1:1 and rooms) also drives the XEP-0490 publication, whose
+ * state is in ext/mds.c (ARCHITECTURE 7.10).
  */
 #include "xmpp2_internal.h"
 
@@ -19,6 +21,7 @@
 #include "core/dedup.h"
 #include "core/receipt_parse.h"
 #include "ext/ext.h"
+#include "ext/mds.h"
 #include "ext/peerutil.h"
 #include "jutil.h"
 #include "namespaces.h"
@@ -45,6 +48,7 @@ typedef struct {
 	X2Dedup *sent;     /* messages we made markable, see x2_ack_key() */
 	GHashTable *peers; /* bare JID -> PeerState, at most PEERS_CAPACITY */
 	guint64 seq;       /* last PeerState::seq handed out */
+	X2Mds *mds;        /* XEP-0490, see ext/mds.c */
 } MarkersPriv;
 
 static PurplePlugin *signal_plugin;
@@ -66,36 +70,15 @@ get_priv(JabberStream *js)
 	return x2_ext_get_priv(js, &x2_ext_markers);
 }
 
-/* Pidgin sets "unseen-count" to 0 when the user looks at the conversation */
+/* Send the XEP-0333 displayed marker of a focused 1:1 conversation. */
 static void
-conversation_updated_cb(PurpleConversation *conv, PurpleConvUpdateType type)
+send_displayed(JabberStream *js, PurpleConversation *conv)
 {
-	PurpleAccount *account;
-	PurpleConnection *gc;
-	JabberStream *js;
-	MarkersPriv *priv;
+	MarkersPriv *priv = get_priv(js);
 	PeerState *st;
 	xmlnode *marker;
 	char *bare;
 
-	if (type != PURPLE_CONV_UPDATE_UNSEEN ||
-	    purple_conversation_get_type(conv) != PURPLE_CONV_TYPE_IM ||
-	    GPOINTER_TO_INT(purple_conversation_get_data(conv,
-	                                                 "unseen-count")) != 0)
-		return;
-
-	account = purple_conversation_get_account(conv);
-	if (!purple_strequal(purple_account_get_protocol_id(account),
-	                     XMPP2_PRPL_ID))
-		return;
-	gc = purple_account_get_connection(account);
-	if (gc == NULL || !PURPLE_CONNECTION_IS_CONNECTED(gc))
-		return;
-	js = purple_connection_get_protocol_data(gc);
-	if (js == NULL || js->x2 == NULL)
-		return;
-
-	priv = get_priv(js);
 	bare = jabber_get_bare_jid(purple_conversation_get_name(conv));
 	st = bare ? g_hash_table_lookup(priv->peers, bare) : NULL;
 	if (st == NULL || st->last_id == NULL) {
@@ -127,6 +110,37 @@ conversation_updated_cb(PurpleConversation *conv, PurpleConvUpdateType type)
 	g_free(st->sent_id);
 	st->sent_id = g_strdup(st->last_id);
 	g_free(bare);
+}
+
+/* Pidgin sets "unseen-count" to 0 when the user looks at the conversation */
+static void
+conversation_updated_cb(PurpleConversation *conv, PurpleConvUpdateType type)
+{
+	PurpleAccount *account;
+	PurpleConnection *gc;
+	JabberStream *js;
+	PurpleConversationType ctype = purple_conversation_get_type(conv);
+
+	if (type != PURPLE_CONV_UPDATE_UNSEEN ||
+	    (ctype != PURPLE_CONV_TYPE_IM && ctype != PURPLE_CONV_TYPE_CHAT) ||
+	    GPOINTER_TO_INT(purple_conversation_get_data(conv,
+	                                                 "unseen-count")) != 0)
+		return;
+
+	account = purple_conversation_get_account(conv);
+	if (!purple_strequal(purple_account_get_protocol_id(account),
+	                     XMPP2_PRPL_ID))
+		return;
+	gc = purple_account_get_connection(account);
+	if (gc == NULL || !PURPLE_CONNECTION_IS_CONNECTED(gc))
+		return;
+	js = purple_connection_get_protocol_data(gc);
+	if (js == NULL || js->x2 == NULL)
+		return;
+
+	x2_mds_focused(js, purple_conversation_get_name(conv));
+	if (ctype == PURPLE_CONV_TYPE_IM)
+		send_displayed(js, conv);
 }
 
 static void
@@ -179,6 +193,7 @@ markers_stream_new(JabberStream *js)
 	MarkersPriv *priv = g_new0(MarkersPriv, 1);
 
 	connect_conversation_signal();
+	priv->mds = x2_mds_new();
 	priv->sent = x2_dedup_new(SENT_CAPACITY);
 	priv->peers = g_hash_table_new_full(g_str_hash, g_str_equal, g_free,
 	                                    peer_state_free);
@@ -192,10 +207,25 @@ markers_stream_free(JabberStream *js)
 
 	if (priv == NULL)
 		return;
+	x2_mds_free(priv->mds);
 	x2_dedup_free(priv->sent);
 	g_hash_table_destroy(priv->peers);
 	g_free(priv);
 	x2_ext_set_priv(js, &x2_ext_markers, NULL);
+}
+
+X2Mds *
+x2_markers_mds(JabberStream *js)
+{
+	MarkersPriv *priv = js->x2 ? get_priv(js) : NULL;
+
+	return priv ? priv->mds : NULL;
+}
+
+static void
+markers_server_info(JabberStream *js, const char *from, xmlnode *query)
+{
+	x2_mds_server_info(js, from, query);
 }
 
 static void
@@ -309,6 +339,8 @@ markers_inbound(JabberStream *js, X2Msg *m)
 	X2MarkerType type;
 	char *id;
 
+	x2_mds_note(js, m);
+
 	type = x2_marker_parse(m->msg, &id);
 	if (type != X2_MARKER_NONE) {
 		if (x2_msg_is_live_incoming(m) && from != NULL)
@@ -335,8 +367,10 @@ const X2Ext x2_ext_markers = {
 	.name = "markers",
 	.plugin_init = markers_plugin_init,
 	.plugin_uninit = markers_plugin_uninit,
+	.account_options = x2_mds_account_options,
 	.stream_new = markers_stream_new,
 	.stream_free = markers_stream_free,
+	.server_info = markers_server_info,
 	.inbound = markers_inbound,
 	.outbound = markers_outbound,
 };

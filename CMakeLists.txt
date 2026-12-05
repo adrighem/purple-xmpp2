@@ -58,6 +58,7 @@ set(XMPP2_SOURCES
     src/ext/mam.c
     src/ext/mam_sync.c
     src/ext/markers.c
+    src/ext/mds.c
     src/ext/mam_muc.c
     src/ext/migrate.c
     src/ext/migrate_blist.c
@@ -107,6 +108,7 @@ add_library(x2core STATIC
     src/core/mam_proto.c
     src/core/receipt_parse.c
     src/core/replace_parse.c
+    src/core/mds_proto.c
     src/core/migrate_map.c
     src/core/sid.c
     src/core/smresume.c
