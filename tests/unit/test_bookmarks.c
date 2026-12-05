@@ -41,6 +41,34 @@ test_normalize(void)
 	g_assert_null(x2_bookmark_normalize_jid("room@\xff"));
 }
 
+/* A room password typed locally is never published; the server's stays */
+static void
+test_limit_password(void)
+{
+	X2Bookmark *local = x2_bookmark_new("room@conf.example.org");
+	X2Bookmark *known = x2_bookmark_new("room@conf.example.org");
+
+	local->password = g_strdup("typed-here");
+	/* a room the server does not know: no password goes out */
+	x2_bookmark_limit_password(local, NULL);
+	g_assert_null(local->password);
+
+	/* the server has none: still none, so a later comparison sees no change */
+	local->password = g_strdup("typed-here");
+	x2_bookmark_limit_password(local, known);
+	g_assert_null(local->password);
+	g_assert_true(x2_bookmark_equal(local, known));
+
+	/* the server has one: it is kept, whatever is typed here */
+	known->password = g_strdup("from-server");
+	local->password = g_strdup("typed-here");
+	x2_bookmark_limit_password(local, known);
+	g_assert_cmpstr(local->password, ==, "from-server");
+	g_assert_true(x2_bookmark_equal(local, known));
+	x2_bookmark_free(local);
+	x2_bookmark_free(known);
+}
+
 static void
 test_parse_items(void)
 {
@@ -361,6 +389,7 @@ main(int argc, char **argv)
 	g_test_add_func("/bookmarks/build-keeps-extensions",
 	                test_build_keeps_extensions);
 	g_test_add_func("/bookmarks/equal", test_equal);
+	g_test_add_func("/bookmarks/limit-password", test_limit_password);
 	g_test_add_func("/bookmarks/publish-options", test_publish_options);
 	g_test_add_func("/bookmarks/legacy-parse", test_legacy_parse);
 	g_test_add_func("/bookmarks/legacy-write-preserves",

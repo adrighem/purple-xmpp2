@@ -131,6 +131,15 @@ same_text(const char *a, const char *b)
 	return g_strcmp0(a != NULL ? a : "", b != NULL ? b : "") == 0;
 }
 
+void
+x2_bookmark_limit_password(X2Bookmark *local, const X2Bookmark *known)
+{
+	g_return_if_fail(local != NULL);
+
+	g_free(local->password);
+	local->password = known != NULL ? g_strdup(known->password) : NULL;
+}
+
 gboolean
 x2_bookmark_equal(const X2Bookmark *a, const X2Bookmark *b)
 {

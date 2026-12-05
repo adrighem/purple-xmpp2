@@ -53,6 +53,16 @@ void x2_bookmark_free(X2Bookmark *b);
 gboolean x2_bookmark_equal(const X2Bookmark *a, const X2Bookmark *b);
 
 /**
+ * Limits the password of @a local, a bookmark made from a local chat, to
+ * what the server already had: it becomes the password of @a known (the
+ * server's bookmark of the same room, may be NULL) or none.  A bookmark is
+ * stored in the clear and readable by the PEP access list, so a room password
+ * typed here is never published; one that another client put on the server is
+ * kept and not overwritten.
+ */
+void x2_bookmark_limit_password(X2Bookmark *local, const X2Bookmark *known);
+
+/**
  * Bookmarks of an XEP-0402 <items node='urn:xmpp:bookmarks:1'/>, from a
  * query result or a notification.  The item id is the room JID.  Items
  * that are not conferences of that namespace or have a bad id are skipped.

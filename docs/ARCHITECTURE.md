@@ -1122,9 +1122,18 @@ names the group for new chats.
   published back.  The signals are ignored for accounts that are no longer in
   the account list (deleting an account removes its chats; that must not
   retract bookmarks).  Closing the stream runs one last comparison.
+- Passwords: a bookmark is stored in the clear on the server, readable by the
+  PEP access list (whitelist) or, for XEP-0048, as private XML. A room
+  password that was typed here is therefore never published
+  (`x2_bookmark_limit_password()`): a published bookmark carries the password
+  the server already had for that room (put there by another client, kept as
+  it is and not overwritten), or none. A password in a bookmark from the
+  server is applied to the local chat, so the other client's rooms still
+  join. The comparison with `known` uses the same limited bookmark, so a
+  local password does not make every comparison publish.
 - XEP-0402 publish: `<publish node='urn:xmpp:bookmarks:1'>` with item id = room
-  JID and a `<conference/>` (name, autojoin, `<nick/>`, `<password/>`, kept
-  `<extensions/>` of the original), plus `<publish-options/>`:
+  JID and a `<conference/>` (name, autojoin, `<nick/>`, `<password/>` only if
+  the server had one, kept `<extensions/>` of the original), plus `<publish-options/>`:
   `pubsub#persist_items=true`, `pubsub#max_items=max`,
   `pubsub#send_last_published_item=never`, `pubsub#access_model=whitelist`.
   Removal is `<retract notify='true'>`.  A publish error is logged and the
@@ -1849,7 +1858,9 @@ never sent before the roster (the hook only runs while connected).
   room's own stored settings and shows a fixed notice (no foreign text).
 - Bookmarks: only our own account's data counts.  The fetch answer must come
   from our bare JID (or have no `from`), a notification must come from our
-  bare JID without resource; everything else is ignored.  A bookmark needs an
+  bare JID (`pep.c` cuts the resource off before it calls the handler, so a
+  message from one of our own other resources, the same account, passes; the
+  server decides the `from` of a stanza to us); everything else is ignored.  A bookmark needs an
   item id (or `jid`) that is exactly `node@domain` (no resource, no white
   space or control characters, at most 1023 bytes, valid UTF-8) and passes
   the node, domain and resource preps used by joins; name, nick and password

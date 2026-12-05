@@ -125,6 +125,11 @@ reconcile(BmState *st)
 		if (bm == NULL)
 			continue;
 		k = g_hash_table_lookup(st->known, bm->jid);
+		/* A password is never sent that the server did not have: a
+		 * bookmark is readable by the account's PEP whitelist (or by
+		 * the private storage) and is stored in the clear.  What the
+		 * server holds stays as it is; a local password stays local. */
+		x2_bookmark_limit_password(bm, k);
 		if (k == NULL || !x2_bookmark_equal(bm, k))
 			x2_bm_publish(st, bm);
 		x2_bookmark_free(bm);
@@ -209,10 +214,13 @@ event_cb(JabberStream *js, const char *from, xmlnode *items)
 
 	if (st == NULL || st->mode != BM_MODE_PEP || !st->synced)
 		return;
-	/* only our own account's PEP service speaks for our bookmarks */
+	/* Only our own account's PEP service speaks for our bookmarks.  pep.c
+	 * hands the handler the bare JID of the sender (the resource is cut
+	 * off before), so this compares bare JIDs; the server, not the
+	 * sender, decides what the "from" of a message to us is, and a
+	 * message from one of our own resources is the same account. */
 	own = jabber_id_get_bare_jid(js->user);
-	ours = from != NULL && x2_jid_same_bare(from, own) &&
-	       strchr(from, '/') == NULL;
+	ours = from != NULL && x2_jid_same_bare(from, own);
 	g_free(own);
 	if (!ours) {
 		purple_debug_warning(X2_BM_DEBUG, "ignoring bookmark event from "

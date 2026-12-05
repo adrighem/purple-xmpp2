@@ -15,6 +15,7 @@
 #    bookmark was retracted meanwhile; a local chat that was never a bookmark
 #    stays; with the option off nothing is fetched or published.
 # 5. A bookmark whose id is not a plain room JID is ignored.
+# 6. A room password typed here is not published.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -157,3 +158,20 @@ expect-chat not-a-room-jid@$MUC exists=0
 disconnect
 SCRIPT
 pass "bookmark with a bad id ignored"
+
+# 6. A room password typed here is never published (a bookmark is stored in
+# the clear): the chat is published without it and keeps it locally.
+RP="bmp-$TAG@$MUC"
+run_harness alice <<SCRIPT
+chat-add $RP Pat alias=WithPassword password=local-pw
+connect 30
+expect-debug cat=xmpp2-bookmarks timeout=20 text=publishing $RP
+expect-chat $RP alias=WithPassword nick=Pat password=local-pw
+sleep 2
+disconnect
+SCRIPT
+server_state q6 "$RP"
+run_peer alice --do "clear" --do "$(query q6b)" \
+	--do "expect-stanza <iq(?=[^>]*id=.q6b.).*item id=.$RP." \
+	--do "no-stanza local-pw" >/dev/null
+pass "a local room password is not published, and stays local"

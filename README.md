@@ -115,7 +115,7 @@ transfer proxies, custom smileys), the Advanced tab has:
 | Show delivery and read notices | off | Prints "Message delivered." style lines in the conversation |
 | Allow unencrypted file upload | off | `allow_plain_http_upload`; permits `http://` upload slots |
 | Resume the session after a network drop | on | `sm_resume`; XEP-0198 resumption as a silent reconnect |
-| Sync room bookmarks with the server | on | `bookmarks_sync`; see [Room bookmarks](#room-bookmarks) |
+| Sync room bookmarks with the server | on | `bookmarks_sync`; see [Room bookmarks](#room-bookmarks); room passwords typed here are not uploaded |
 | Put synced room bookmarks in this group | Bookmarks | `bookmarks_group`; buddy list group for chats created by the sync |
 | Sync read state to other devices | on | `mds_sync`; publishes what you read (XEP-0490), outgoing only |
 | Show message styling in received messages | on | `styling`; XEP-0393 |
@@ -131,9 +131,13 @@ bookmarks on the server (XEP-0402, or XEP-0048 private storage if the server
 has no PEP bookmarks). On login the server's bookmarks are added to the buddy
 list in the group "Bookmarks" with their name, nickname, password and auto-join
 flag, and the auto-join rooms are joined. Chats you add, rename, change
-(nickname, password, "Auto-join") or remove afterwards are published within
+(nickname, "Auto-join") or remove afterwards are published within
 about half a minute; other devices' changes arrive live (XEP-0402 servers).
-Chats that exist only here are published at the first sync. A chat is only
+Chats that exist only here are published at the first sync. Room passwords
+typed here are never sent to the server (bookmarks are stored in the clear
+and readable by your PEP access list): a password a bookmark already has on
+the server, set by another client, is read and kept; passwords you set here
+stay on this device. A chat is only
 deleted because its bookmark was removed elsewhere if the sync created or
 published it; the server's values win when both sides differ. A chat you
 remove while the account is offline comes back at the next login, because the
