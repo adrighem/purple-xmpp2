@@ -655,6 +655,54 @@ Acceptance:
 - A server without `urn:xmpp:reporting:1` receives a plain block, no report.
 - The payload builder is unit tested (`unit-spam_proto`).
 
+## M14.10: inline images from shared links (v0.3, done)
+
+Design in ARCHITECTURE 7.19. A link to an image (HTTP Upload URL, XEP-0066
+`jabber:x:oob`, or a bare `https` link) shows the picture in the conversation.
+
+Acceptance:
+- A message whose body is one image link (alone or with an equal OOB url) from
+  a contact in the roster is shown as text first and as a follow-up
+  `PURPLE_MESSAGE_IMAGES` line when the fetch is done; the same for our own
+  message from another device (carbon, archive, `SEND | REMOTE_SEND`), for our
+  own links (`SEND`) and with the original time and `DELAYED` for archive
+  results (`integration-inline_images`).
+- No picture, and no fetch, for a stranger, a link inside a sentence, a file
+  that is not an image although named like one, an extension-less link,
+  `aesgcm://`, and with the option off; rooms only with the rooms option
+  (default off); an own message reflected by a room is shown.
+- Size cap by account option (the head of a larger file is refused, the body
+  is never read), 30 second deadline, redirects only to https, no gzip, no
+  repeated `Content-Length`; magic bytes and header pixel size checked
+  (`unit-inline_img`, `unit-http_get`).
+- A catch-up of twelve links shows the newest ten pictures (two active, eight
+  queued); signing off with fetches running is clean.
+- Account options `inline_images` (on), `inline_images_rooms` (off),
+  `inline_images_max_kib` (5120).
+
+## M14.11: message styling (XEP-0393), receiving (v0.3, done)
+
+Design in ARCHITECTURE 7.20. Strong (`*`), emphasis (`_`), strike through
+(`~`), preformatted spans and blocks (graves) and quotations (`>`) in received
+messages show as bold, italic, strike through, monospace and gray quoted text;
+the directive characters stay visible.
+
+Acceptance:
+- The examples of the XEP render as specified and the invalid ones stay plain,
+  including nesting, lazy matching, white space rules (Unicode), code spans
+  that disable styling, blocks ended by the end of the parent block and nested
+  quotations (`unit-styling`).
+- A body without styling is shown exactly as before (the parser returns
+  nothing and the text is escaped by `message.c`); a body with markup
+  characters is escaped once, never twice, never as markup
+  (`unit-styling`, `integration-styling`).
+- `<unstyled/>`, XHTML-IM, error and headline messages are not styled; a
+  correction is styled after its "corrected: " prefix; links with underscores
+  stay intact (`integration-styling`).
+- Account option `message_styling` (on); the feature `urn:xmpp:styling:0` is
+  advertised exactly while it is on.
+- Sending is unchanged (XHTML-IM from Pidgin's formatting).
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

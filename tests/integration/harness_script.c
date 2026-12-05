@@ -96,6 +96,8 @@
  *   flag=A|B (all set)  noflag=A|B (none set)  mtime=EPOCH,SECS  timeout=SECS  n=N
  *   cat=xmpp2-prefix (debug only)
  *   text=SUBSTRING | texteq=EXACT   (must be last; takes the rest of the line)
+ *   html=SUBSTRING | htmleq=EXACT   same, on the message with its markup
+ *                                   (EV lines and text= have the markup stripped)
  * Flag names: SEND RECV SYSTEM AUTO_RESP ACTIVE_ONLY NICK NO_LOG WHISPER ERROR
  * DELAYED RAW IMAGES NOTIFY NO_LINKIFY INVISIBLE REMOTE_SEND.
  *

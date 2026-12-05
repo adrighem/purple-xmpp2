@@ -60,6 +60,15 @@ typedef struct {
 	X2Verdict (*inbound)(JabberStream *js, X2Msg *m);
 	void (*outbound)(JabberStream *js, xmlnode *message, X2Out *o);
 	/*
+	 * The text of the <body/> of a message that is about to be delivered
+	 * (called from message.c, after the whole inbound chain): return it as
+	 * libpurple HTML in a newly allocated string, or NULL to leave it to the
+	 * plain text path.  @a text is the unescaped body (may be NULL), @a msg
+	 * the message stanza.  The first module returning non-NULL wins.  Never
+	 * trust @a text: every character must be escaped.
+	 */
+	char *(*body_html)(JabberStream *js, xmlnode *msg, const char *text);
+	/*
 	 * A room is about to be joined (jabber_join_chat()).  Return TRUE to
 	 * hold the join presence: the module then calls jabber_chat_send_join()
 	 * itself later (e.g. after the room's disco#info).  The first module
@@ -102,6 +111,8 @@ void x2_ext_server_info(JabberStream *js, const char *from, xmlnode *query);
 void x2_ext_pre_presence(JabberStream *js);
 void x2_ext_session_ready(JabberStream *js);
 void x2_ext_outbound(JabberStream *js, xmlnode *message, X2Out *o);
+/* NULL if no module renders the body (see body_html above) */
+char *x2_ext_body_html(JabberStream *js, xmlnode *msg, const char *text);
 /* TRUE if a module holds the join presence (see chat_joining above) */
 gboolean x2_ext_chat_joining(JabberStream *js, JabberChat *chat);
 void x2_ext_chat_join_presence(JabberStream *js, JabberChat *chat,

@@ -69,6 +69,7 @@ static void null_write_conv(PurpleConversation *conv, const char *who, const cha
 	e->conv = g_strdup(purple_conversation_get_name(conv));
 	e->who = g_strdup(who && *who ? who : "-");
 	e->text = plain;
+	e->html = g_strdup(message);
 	e->flags = flags;
 	e->mtime = mtime;
 	e->chat = purple_conversation_get_type(conv) == PURPLE_CONV_TYPE_CHAT;

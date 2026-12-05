@@ -98,6 +98,16 @@ default HTTP port + 1).
 - `test_msgref.sh` covers the message references (reactions, retraction and
   replies: 1:1, room, `/react`, `/retract`, caps, offline delivery) with `raw` stanzas from the peer and
   `bind` for the room's stanza-id.
+- `test_styling.sh` (PLAN M14.11): peer messages with markup, checked as
+  libpurple HTML with the harness' `html=` and `htmleq=` filters (the `EV`
+  lines and `text=` have the markup stripped; both keys take the rest of the
+  line like `text=`); `<unstyled/>`, XHTML-IM, correction, the account option
+  and the disco feature.
+- `test_inline_images.sh` (PLAN M14.10): peers upload pictures to Prosody
+  (https URLs, `XMPP2_UPLOAD_HTTPS=1`, which `peer.py upload` accepts with the
+  self-signed certificate and exposes as `${url}`), the harness checks the
+  text line, the follow-up `IMAGES` line, strangers, a fake image, the size
+  cap option, carbons, MAM catch-up with the fetch queue, rooms and sign-off.
 - `test_correct.sh` covers XEP-0308 (incoming marker, forged ids, rooms,
   `/correct`, caps, offline delivery).
 - `test_migrate.sh` (M8): seeds prpl-jabber accounts and a buddy list in the

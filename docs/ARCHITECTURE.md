@@ -164,6 +164,9 @@ src/
     msgref_show.c       notice into a conversation, display names
     msgref_cmd.c        /react and /retract commands
     upload.c            XEP-0363 (PurpleXfer glue)
+    inlineimg.c         inline images from shared links (policy, queue, show)
+    styling.c           XEP-0393 body_html hook, option, disco feature
+    httpget.c           bounded HTTP GET over libpurple TLS (used by inlineimg)
     migrate.c           clone prpl-jabber accounts
     selfping.c          XEP-0410 timer, ping, rejoin
     bookmarks.c         XEP-0402/0048 module: hooks, blist signals, reconcile
@@ -193,6 +196,10 @@ src/
     bookmarks.c         XEP-0402/0048 parse and build, text bounds, publish-options
     mds_proto.c         XEP-0490 PEP publication with publish-options
     spam_proto.c        XEP-0191 <block/> with XEP-0377 <report/> builder
+    http_get.c          GET request, response head, chunked body, redirects
+    http_rx.c           receiver of one GET response (status, caps, end)
+    inline_img.c        image link classifier, magic-byte and size sniffing
+    styling.c           XEP-0393 parser: blocks, spans, escaping
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
   tickmap.c             pure logic: tick states, glyphs, bounded LRU id map
   tickbuf.c             GtkTextBuffer only: marks, glyph insert, delete-range
@@ -242,6 +249,8 @@ typedef struct {
     void (*session_ready)(JabberStream *js);   /* PURPLE_CONNECTED */
     X2Verdict (*inbound)(JabberStream *js, X2Msg *m);
     void (*outbound)(JabberStream *js, xmlnode *message, X2Out *o);
+    /* libpurple HTML for the body text at delivery (message.c), or NULL */
+    char *(*body_html)(JabberStream *js, xmlnode *msg, const char *text);
     gboolean (*chat_joining)(JabberStream *js, JabberChat *chat); /* TRUE: hold the join */
     void (*chat_join_presence)(JabberStream *js, JabberChat *chat, xmlnode *muc_x);
     void (*chat_joined)(JabberStream *js, JabberChat *chat);  /* once per join */
@@ -266,6 +275,11 @@ server carbons; the MAM module waits for it when the server offers carbons
 and a module named `carbons` is registered (`x2_ext_registered()`), else it
 queries at `session_ready`. If it never comes, the MAM watchdog sends the
 query anyway after 30 s.
+
+`body_html` is asked by `message.c` where it turns a `<body/>` into
+`jm->body`, after the inbound chain has run (so after corrections rewrote the
+text): the first module that returns a string wins, otherwise the text is
+escaped as before. The module owns the escaping of the text it is given.
 
 Call sites in upstream code (M1): `jabber_stream_new/free`, the disco chain
 in `disco.c` (server info, then a new own bare-JID `disco#info`, then roster),
@@ -372,8 +386,14 @@ Order of the inbound chain (registry order matters and is fixed):
    "corrected: " prefix would shift fallback ranges (7.15). Then rewrite
    corrections, consume pure control messages (`<received/>`,
    `<displayed/>` without body).
+   Then `inlineimg` (last in the table, 7.19): never changes or consumes the
+   message; it only starts a background fetch for a message that all modules
+   before it let through, so the text is delivered as before.
 5. Deliver: `msgctx` calls the upstream handlers in `message.c` with the
-   context. `dir=OUT` writes into the IM conversation for `peer` with
+   context. Where `message.c` turns the `<body/>` into HTML it asks the
+   `body_html` hook (5): XEP-0393 styling (7.20) renders the text as it is
+   after the chain above, so a correction's "corrected: " prefix is already in
+   it. `dir=OUT` writes into the IM conversation for `peer` with
    `PURPLE_MESSAGE_SEND | PURPLE_MESSAGE_REMOTE_SEND`; `dir=IN` keeps the
    existing `serv_got_im`/`serv_got_chat_in` path with `ts` and
    `PURPLE_MESSAGE_DELAYED` when `delayed`. Chat states are ignored unless
@@ -1333,6 +1353,177 @@ with and without the reporting feature; the Prosody 13 test server gets the
 feature from `tests/server/mod_spam_reporting_stub.lua`, since its core has
 no spam reporting module and its blocklist simply ignores the report).
 
+### 7.19 Inline images from shared links (XEP-0066, XEP-0363)
+
+Implemented in `core/inline_img.c` (which messages are an image link, magic
+bytes, pixel size), `core/http_get.c` (request, response head, chunked body,
+redirect rules) and `core/http_rx.c` (the receiver that decides about status,
+redirects, type, caps and the end of a response); all pure and unit tested,
+the receiver with responses fed in odd pieces,
+`ext/httpget.c` (the GET client: sockets and timer around the receiver) and
+`ext/inlineimg.c` (policy, queue, display, account options).
+
+What counts: the trimmed body is exactly one link, without any other text
+or white space, and if the message carries a `jabber:x:oob` `<url/>` it is
+equal to the body (a message that shows one link and fetches another is not
+shown as a picture); a message with an empty body and only an OOB URL also
+counts, because `message.c` shows it as a link. The link must be `https`
+(`http` only with the existing account option `allow_plain_http_upload`),
+printable ASCII, at most 2048 bytes, and its path must end in `.png`,
+`.jpg`, `.jpeg`, `.gif` or `.webp`: arbitrary links are never probed, which
+also keeps link-preview style tracking out. `aesgcm://` (OMEMO media) is not
+`https` and is left to lurch. Messages of type `error` and `headline` are
+skipped.
+
+Whose links (privacy: a fetch tells the image server our address, and the
+account proxy applies as for every other connection): option
+`inline_images` (default on) covers 1:1 messages from contacts in the buddy
+list, and our own messages from other devices (carbons, archive) and from
+this device (the outbound hook, so an uploaded file and a pasted link show
+too); option `inline_images_rooms` (default off) covers room occupants and
+private messages inside a joined room. Our own message reflected by a room
+is ours and follows the first option. Anybody else (a stranger, a contact not
+in the roster) never causes a fetch.
+
+Ordering, and why the text is not held back: the message is delivered as
+text through the normal path at once, and the picture is appended as a
+separate line when the fetch is done (`PURPLE_MESSAGE_IMAGES |
+PURPLE_MESSAGE_NO_LOG`, with `RECV`, or `SEND` (plus `REMOTE_SEND` for another
+device) in the same conversation, `DELAYED` when the message was; the
+timestamp is the message's). The alternative, `X2_DEFERRED` until the image
+is there, would let a slow or dead image host delay the text, receipts,
+markers, dedup bookkeeping and the MAM cursor, and would have to survive the
+stream closing while a message sits in a queue; a follow-up line costs only
+a picture that may arrive after later messages. The link text stays in the
+log, the picture is not logged (`NO_LOG`) so the text log gets no empty
+lines and no image files; the conversation is looked up again when the
+picture arrives and a conversation the user closed meanwhile is not
+reopened.
+
+The image goes through `purple_imgstore_add_with_id()` and `<IMG ID="n">`
+(Pidgin 2 renders it, scaled to the window), unreferenced right after the
+write. Before libpurple's decoder sees the bytes, `x2_img_sniff()` checks the
+magic bytes (PNG, JPEG, GIF, WebP) and reads the pixel size from the header
+(JPEG: the first SOF marker; WebP: VP8, VP8L and VP8X), and refuses a picture
+over 24 million pixels or 16384 pixels on a side, so a small file cannot
+inflate into gigabytes. The `Content-Type` is checked from the response head
+(`image/png`, `jpeg`, `gif`, `webp`, or the generic `application/octet-stream`
+or none, where the bytes decide); `image/svg+xml` and everything else is
+refused before the body is read.
+
+The GET client (`ext/httpget.c`, one object per request, non-blocking via
+`purple_input_add()`): `https` through `purple_ssl_connect()`, so
+libpurple's certificate verification and prompts apply (the same as for
+uploads; an untrusted certificate makes libpurple ask the user), `http` only
+when allowed. It sends `Accept-Encoding: identity` and refuses a response that
+is encoded anyway, refuses a repeated or malformed `Content-Length`,
+`Content-Length` together with chunked, and any `Transfer-Encoding` other than
+`chunked`; it follows at most three redirects (`301`, `302`, `303`, `307`,
+`308`; `Location` absolute or an absolute path) and never one to `http` unless
+plain http is allowed, so a redirect cannot downgrade; it stops at a status
+other than 200, a type it does not want and a `Content-Length` over the cap
+before reading the body, caps the body while it streams (also without a
+length and with chunked encoding), and has a 30 second deadline for the whole
+request. The cap is account option `inline_images_max_kib` (default 5120,
+clamped to 16 KiB .. 32 MiB). No URL, header or body is logged.
+
+Queue: at most two fetches run at once and eight wait; when a ninth arrives
+the oldest waiting one is dropped. A MAM catch-up of a hundred links therefore
+fetches the newest ten and shows text for the rest. `stream_closing` cancels
+the running fetches and drops the queue, while the account still exists.
+
+Registry: `inlineimg` is last in the table (it needs to see only messages
+that are delivered), with `account_options`, `stream_new`, `stream_closing`,
+`stream_free`, `inbound` and `outbound`. It advertises no feature.
+
+Known limits: a picture a link points to is fetched once per message (no
+cache); no animation control or size hint (Pidgin scales large images);
+extension-less links and other media (video, audio, PDF) stay plain links;
+a link inside a sentence, or two links, stay plain; the picture is not in
+the log and not shown again when history is reopened; a self-hosted image
+server on the local network is fetched like any other (the link came from a
+contact in your roster, or from you). Tests: `unit-inline_img`,
+`unit-http_get`, `integration-inline_images` (Prosody `http_file_share` over
+https: contact, stranger, fake image, size cap, own message from another
+device, MAM catch-up with the queue, rooms, sign-off with fetches running).
+
+### 7.20 Message styling (XEP-0393), receiving
+
+Implemented in `core/styling.c` (the parser, pure, unit tested) and
+`ext/styling.c` (the `body_html` hook, option and disco feature). It is not
+an inbound-chain module: `message.c` asks the `body_html` hook when it turns
+the `<body/>` of a delivered message into `jm->body` (5), so the text is the
+one that is shown, after the whole chain ran (a correction has put its
+"corrected: " prefix into it; the styling sees `corrected: *fixed*` and the
+span after the blank is styled). With nothing to style the parser returns
+NULL and `message.c` escapes the text exactly as before: a plain message
+never goes through this code path's output.
+
+Rules (XEP-0393 section 6): blocks first. A line that starts with three
+graves opens a preformatted block that ends at a line of exactly three
+graves or at the end of the parent block (the end of the enclosing
+quotation, or of the message); nothing inside is styled. A run of lines
+starting with `>` is a quotation: one `>` and one following blank (space or
+tab) are removed from each line and the rest is parsed as blocks again, up to
+8 levels (deeper `>` stay text). Every other line is plain text with spans.
+A span is `*strong*`, `_emphasis_`, `~strike~` or a preformatted span in
+graves. Its opener is at the start of the line (or of the enclosing span), after
+white space (any Unicode White_Space or category Z, including NBSP and the
+ideographic space), or after an opener of another kind (`*_x_*`); it is not
+followed by white space and not by itself (`**` is no span); its closer is
+the first same directive that is not preceded by white space, with text in
+between (and may be followed by anything: `*strong*plain*`). Matching is
+lazy, spans never cross a line, the same kind is never nested in itself
+(`*a *b* c*` is one span `*a *b*`), different kinds nest (`*_x_*`), and
+inside a preformatted span nothing is styled. A closing directive inside a
+preformatted span or inside a link does not close an outer span, except that
+a link may end in the directive (`_see https://example.org/x_`). Links (any
+`scheme://` token, `xmpp:`, `mailto:`, `tel:`, `sip:`) at the start of a word
+are never styled inside, so `https://example.org/a_b_c` is left alone.
+Unmatched directives are plain text.
+
+Output: libpurple's HTML subset. `*` is `<b>`, `_` `<i>`, `~` `<s>`, graves
+and blocks `<font face="monospace">`, a quotation is gray (`#808080`) text
+with its `&gt; ` marker. Lines are joined with `<br>`; every output line is
+balanced markup of its own, so quotes and blocks nest without bookkeeping.
+Decision: the directive characters stay visible, inside the tag of the text
+they style (`<b>*strong*</b>`): XEP-0393 section 8 recommends it, it keeps the
+text copyable as the sender typed it, and a mis-parse never hides a
+character. The `>` of a quotation is shown with one space after it (a
+line `>x` shows `> x`). Pidgin's `gtkimhtml` has no block quote, hence gray
+text and the marker.
+
+Security: the only markup in the result is the fixed tags above; every
+character of the body goes through escaping of `&`, `<`, `>` and `"`
+(an entity in the body is text: `&amp;` shows as `&amp;`, never decoded), in
+spans, code, preformatted lines, quotations and links alike. Invalid UTF-8,
+an empty body and bodies over 64 KiB are not styled (NULL), and the work is
+bounded for every input: a closer search that failed is remembered per
+kind, so text full of openers that never close stays linear, and
+quotation depth, span nesting (four kinds) and recursion are bounded.
+
+Not styled: messages of type `error` and `headline`; messages with
+`<unstyled xmlns='urn:xmpp:styling:0'/>` (the sender says the text only
+looks like styling, as with `> _ <`); messages with an XHTML-IM `<html/>`
+(its own formatting is shown, the plain body is the fallback); everything when
+the account option `message_styling` (default on) is off. Disco: the feature
+`urn:xmpp:styling:0` is advertised (the XEP says receivers MUST) while the
+option is on, through the per-stream enabled callback of
+`jabber_add_feature()`, so it changes the entity capabilities hash only when
+the option is changed. Sending is unchanged: Pidgin's formatting buttons still
+go out as XHTML-IM (`message.c`), and no styling directives are added to or
+removed from what the user types; a user may type `*bold*` and receivers that
+support styling show it, Pidgin's own display of the sent line is plain.
+
+Known limits: only the receiving side; no `<unstyled/>` on send (a message
+like `> _ <` is shown by a styling client as a quotation); a received
+quotation is gray text, not an indented block; a line with directives never
+becomes a link or a mention. Tests: `unit-styling` (the XEP examples,
+nesting, code, blocks, quotations, links with underscores, emoji, NBSP,
+escaping and hostile inputs), `integration-styling` (rendered HTML through
+the harness' `html=` and `htmleq=` filters; `<unstyled/>`, XHTML-IM,
+correction, option off and the disco feature).
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -1397,6 +1588,16 @@ no spam reporting module and its blocklist simply ignores the report).
   Nothing from a contact is written into a conversation unescaped.
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.
+- Styling (7.20): the body text is escaped character by character, the
+  only markup is fixed tags; `<unstyled/>`, XHTML-IM, `error` and
+  `headline` messages are not styled; input is bounded (64 KiB, depth 8,
+  linear scans).
+- Inline images (7.19): fetch only for contacts in the roster and our own
+  messages (rooms by option, default off); the body must be exactly the
+  one link (and equal to the OOB url if there is one); https only unless
+  the plaintext option is on, also across redirects (three at most); a
+  size cap, a deadline and a pixel cap; magic bytes and header size checked
+  before the image reaches the decoder; no URL or body in the logs.
 
 ## 9. Persistent state
 

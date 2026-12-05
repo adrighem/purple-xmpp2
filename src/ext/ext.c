@@ -9,9 +9,10 @@
  * table entry below.  The table order is the order of the inbound chain
  * (ARCHITECTURE 6): carbons, receipts-answer, mam, msgref, correction,
  * upload, receipts, markers, migrate, spam (a pure observer: it only
- * records, so it may sit anywhere after mam), selfping, bookmarks.
- * receipts-answer must stay before mam (see
- * receipts.c).  Per-stream
+ * records, so it may sit anywhere after mam), selfping, bookmarks, csi,
+ * styling (no inbound hook), inlineimg (last: it must only see messages
+ * that will be delivered, ARCHITECTURE 7.19).  receipts-answer must stay
+ * before mam (see receipts.c).  Per-stream
  * module state goes through x2_ext_get_priv(), not through shared headers.
  */
 #include "xmpp2_internal.h"
@@ -39,6 +40,8 @@ extern const X2Ext x2_ext_migrate;
 extern const X2Ext x2_ext_spam;
 extern const X2Ext x2_ext_selfping;
 extern const X2Ext x2_ext_bookmarks;
+extern const X2Ext x2_ext_styling;
+extern const X2Ext x2_ext_inlineimg;
 /* ... one line per module */
 
 static const X2Ext *const x2_exts[] = {
@@ -54,6 +57,8 @@ static const X2Ext *const x2_exts[] = {
 	&x2_ext_spam,
 	&x2_ext_selfping,
 	&x2_ext_bookmarks,
+	&x2_ext_styling,
+	&x2_ext_inlineimg,
 	/* ... */
 	NULL
 };
@@ -257,6 +262,24 @@ x2_ext_outbound(JabberStream *js, xmlnode *message, X2Out *o)
 	FOR_EACH_EXT(e)
 		if (e->outbound)
 			e->outbound(js, message, o);
+}
+
+char *
+x2_ext_body_html(JabberStream *js, xmlnode *msg, const char *text)
+{
+	const X2Ext *e;
+
+	g_return_val_if_fail(msg != NULL, NULL);
+	if (js == NULL || js->x2 == NULL)
+		return NULL;
+
+	FOR_EACH_EXT(e) {
+		char *html;
+
+		if (e->body_html && (html = e->body_html(js, msg, text)) != NULL)
+			return html;
+	}
+	return NULL;
 }
 
 gboolean

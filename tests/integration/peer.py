@@ -43,6 +43,7 @@ Queries:
                             XEP-0490 item, or "PEER-PEP none"
 Files (no aiohttp needed):
   upload PATH [DOMAIN]      XEP-0363 slot request + PUT, prints "PEER-URL <get url>"
+                            and stores the URL as "${url}" for later actions
   sha256 URL                GET URL, prints "PEER-SHA256 <hex>"
   filesha PATH              prints "PEER-SHA256 <hex>" of a local file
 Connection:
@@ -374,7 +375,8 @@ class Peer(slixmpp.ClientXMPP):
 
     async def act_sha256(self, rest: str) -> None:
         def get() -> str:
-            with urllib.request.urlopen(rest, timeout=self.timeout) as resp:
+            with urllib.request.urlopen(rest, timeout=self.timeout,
+                                        context=ssl._create_unverified_context()) as resp:
                 return hashlib.sha256(resp.read()).hexdigest()
         print(f"PEER-SHA256 {await asyncio.to_thread(get)}", flush=True)
 
@@ -396,9 +398,13 @@ class Peer(slixmpp.ClientXMPP):
             req = urllib.request.Request(
                 put.get("url"), data=data, method="PUT", headers=headers)
             req.add_header("Content-Type", "application/octet-stream")
-            urllib.request.urlopen(req, timeout=self.timeout).read()
+            # the test server's certificate is self-signed (https upload URLs)
+            urllib.request.urlopen(req, timeout=self.timeout,
+                                   context=ssl._create_unverified_context()).read()
         await asyncio.to_thread(do_put)
-        print(f"PEER-URL {slot.find(f'{{{NS_UPLOAD}}}get').get('url')}", flush=True)
+        get_url = slot.find(f'{{{NS_UPLOAD}}}get').get('url')
+        self.vars["url"] = get_url
+        print(f"PEER-URL {get_url}", flush=True)
 
     async def act_abort(self, rest: str) -> None:
         self.transport.abort()

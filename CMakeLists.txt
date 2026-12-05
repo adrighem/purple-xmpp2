@@ -58,6 +58,8 @@ set(XMPP2_SOURCES
     src/ext/correct.c
     src/ext/correct_cmd.c
     src/ext/ext.c
+    src/ext/httpget.c
+    src/ext/inlineimg.c
     src/ext/mam.c
     src/ext/mam_sync.c
     src/ext/markers.c
@@ -73,6 +75,7 @@ set(XMPP2_SOURCES
     src/ext/msgref_show.c
     src/ext/msgref_text.c
     src/ext/statefile.c
+    src/ext/styling.c
     src/ext/upload.c
     src/ext/upload_put.c
     src/ext/upload_xfer.c
@@ -116,6 +119,9 @@ add_library(x2core STATIC
     src/core/dedup.c
     src/core/fallback.c
     src/core/forward.c
+    src/core/http_get.c
+    src/core/http_rx.c
+    src/core/inline_img.c
     src/core/jid.c
     src/core/mam_proto.c
     src/core/msgref_parse.c
@@ -130,6 +136,7 @@ add_library(x2core STATIC
     src/core/smstate.c
     src/core/spam_proto.c
     src/core/store.c
+    src/core/styling.c
     src/core/upload_http.c
     src/core/upload_proto.c)
 set_target_properties(x2core PROPERTIES
