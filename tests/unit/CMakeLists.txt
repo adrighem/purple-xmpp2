@@ -88,6 +88,7 @@ endif()
 # correction module whose log it shares, with stubbed delivery and notices.
 x2_unit_test(msgref
     ${PROJECT_SOURCE_DIR}/src/ext/msgref.c
+    ${PROJECT_SOURCE_DIR}/src/ext/msgref_retract.c
     ${PROJECT_SOURCE_DIR}/src/ext/msgref_text.c
     ${PROJECT_SOURCE_DIR}/src/ext/correct.c
     ${PROJECT_SOURCE_DIR}/src/ext/ext.c

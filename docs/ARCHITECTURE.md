@@ -158,6 +158,7 @@ src/
     msgref.c            XEP-0444 reactions, XEP-0424/0425 retraction and
                         moderation, XEP-0461 replies: inbound hook,
                         bookkeeping, outbound hook
+    msgref_retract.c    who may retract or moderate, and the notice (7.12)
     msgref_text.c       texts of the notices (escaping, gettext)
     msgref_show.c       notice into a conversation, display names
     msgref_cmd.c        /react and /retract commands

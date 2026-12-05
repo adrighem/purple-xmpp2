@@ -8,7 +8,8 @@
  * replies (ARCHITECTURE 7.11 to 7.14).
  *
  * msgref.c: registry entry, inbound dispatch, bookkeeping and the outbound
- * hook.  msgref_text.c: the texts of the notices.  msgref_show.c: writing a
+ * hook.  msgref_retract.c: retractions and moderations.  msgref_text.c: the
+ * texts of the notices.  msgref_show.c: writing a
  * notice into a conversation.  msgref_cmd.c: the /react and /retract
  * commands.  The pure parsers are core/msgref_parse.c, core/reactlog.c and
  * core/fallback.c; the log of quoted messages is core/corrlog.c, shared with
@@ -20,6 +21,7 @@
 #include <time.h>
 #include <glib.h>
 
+#include "core/corrlog.h"
 #include "core/dedup.h"
 #include "core/msgref_parse.h"
 #include "core/reactlog.h"
@@ -97,6 +99,23 @@ char *x2_msgref_reply_marker(const char *who, const char *quote);
  */
 gboolean x2_msgref_retraction_is_new(JabberStream *js, const char *peer,
                                      const char *id);
+
+/* ---- msgref_retract.c ---- */
+
+/**
+ * Shows a retraction by the author, if @a sender wrote the logged original
+ * (or the original is unknown): see ARCHITECTURE 7.12.  Anything else is
+ * dropped with a warning.
+ */
+void x2_msgref_show_retraction(JabberStream *js, X2CorrLog *log,
+                               const X2Msg *m, const char *from,
+                               const char *sender, gboolean groupchat,
+                               const X2Retract *t);
+
+/** Shows a moderation, only if it comes from the bare JID of its room. */
+void x2_msgref_show_moderation(JabberStream *js, X2CorrLog *log,
+                               const X2Msg *m, const char *from,
+                               const X2Retract *t);
 
 /* ---- msgref_show.c: libpurple side ---- */
 

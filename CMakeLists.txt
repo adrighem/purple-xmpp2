@@ -65,6 +65,7 @@ set(XMPP2_SOURCES
     src/ext/msgctx.c
     src/ext/msgref.c
     src/ext/msgref_cmd.c
+    src/ext/msgref_retract.c
     src/ext/msgref_show.c
     src/ext/msgref_text.c
     src/ext/statefile.c
