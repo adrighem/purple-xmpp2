@@ -69,6 +69,7 @@ set(XMPP2_SOURCES
     src/ext/upload_xfer.c
     src/ext/peerutil.c
     src/ext/receipts.c
+    src/ext/selfping.c
     src/ibb.c
     src/iq.c
     src/jabber.c
@@ -108,6 +109,7 @@ add_library(x2core STATIC
     src/core/receipt_parse.c
     src/core/replace_parse.c
     src/core/migrate_map.c
+    src/core/selfping.c
     src/core/sid.c
     src/core/smresume.c
     src/core/smstate.c

@@ -29,6 +29,7 @@ the server archive and shows it in the right conversation, in order, once.
 | Delivery receipts | XEP-0184 | Sent and received; optional notice line, signal `xmpp2-receipt` |
 | Chat markers | XEP-0333 | 1:1 chats: `displayed` is sent when you focus the conversation; signal `xmpp2-marker` |
 | Message correction | XEP-0308 | Corrections show as a new "corrected:" line; `/correct TEXT` fixes your last message |
+| MUC self-ping | XEP-0410 | A joined room that has been quiet for 10 minutes is pinged through your own occupant JID. If the room no longer knows you (server restart, lost session), it is rejoined silently, the archive fills the gap and one notice is shown |
 | Account migration from the built-in plugin | | Copies accounts, buddy list and room bookmarks |
 | Delivery and read ticks in Pidgin | XEP-0184, XEP-0333 | Optional Pidgin plugin `pidgin-xmpp2-ticks` (new in v0.2.0): ✓ after your sent line when delivered, ✓✓ when displayed; see [Ticks in Pidgin](#ticks-in-pidgin) |
 

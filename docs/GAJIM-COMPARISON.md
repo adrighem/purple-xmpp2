@@ -23,6 +23,7 @@ or `have` (inherited, kept).
 | Reactions | 0444 | no | yes | later |
 | Replies | 0461 | no | yes | later |
 | Occupant id | 0421 | no | yes | later (used if present for corrections) |
+| MUC self-ping | 0410 | no | yes | done (v0.3) |
 | Bookmarks 2 (PEP, autojoin sync) | 0402 | no (local blist only) | yes | later |
 | Client state indication | 0352 | no | yes | later (cheap: Pidgin idle/away) |
 | Direct TLS via SRV | 0368 | old-SSL option only | yes | later |

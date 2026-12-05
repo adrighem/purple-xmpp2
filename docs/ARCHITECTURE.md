@@ -156,6 +156,7 @@ src/
     correct_cmd.c       /correct command
     upload.c            XEP-0363 (PurpleXfer glue)
     migrate.c           clone prpl-jabber accounts
+    selfping.c          XEP-0410 timer, ping, rejoin
   core/                 NEW  pure logic: glib + xmlnode.h only, no purple core,
                              no connection, no UI. Unit tested.
     sid.c               XEP-0359 stanza-id (with by check) / origin-id
@@ -170,6 +171,7 @@ src/
     replace_parse.c     correction element parse/build, sender identity, marker
     corrlog.c           bounded (conversation, id) -> author log, last sent id
     upload_proto.c      slot request/response, HTTP PUT request, status line
+    selfping.c          XEP-0410 answer classification, idle timing
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
   tickmap.c             pure logic: tick states, glyphs, bounded LRU id map
   tickbuf.c             GtkTextBuffer only: marks, glyph insert, delete-range
@@ -951,6 +953,48 @@ the view was rebuilt; a contact that answers without the request caps
 a test hook (`XMPP2_TEST_HOOKS`, `XMPP2_TICKS_TEST_PEER`) sends a line and
 logs the view's text after each update.
 
+### 7.10 MUC self-ping (XEP-0410) (implemented)
+
+A room can forget us without telling us (server restart, a session the room
+timed out, a netsplit between our server and a remote room): the user then
+sees a joined room that never delivers anything.  `ext/selfping.c` keeps one
+timer per stream (started at `session_ready`, stopped in `stream_closing` and
+`stream_free`; 30 s tick, 1 s with the test hook) and, per joined room, the
+time of the last stanza from it.  Nothing outside the module changed:
+
+- Traffic: the `jabber-receiving-xmlnode` signal sees every inbound stanza;
+  one whose `from` bare JID is a tracked room (messages, presences, IQ
+  answers) refreshes that room.  A room with traffic is never pinged.
+- Ping: when `core/selfping.c` `x2_selfping_due()` says nothing was heard for
+  the idle interval (600 s, `XMPP2_TEST_SELFPING_SECS` with the test hooks),
+  an `urn:xmpp:ping` IQ goes to our own occupant JID `room@service/nick`.
+  Only fully joined MUC rooms (`chat->muc`, `chat->joined > 0`, not left)
+  are judged.  The IQ id is kept in a per-stream table.
+- Answer: the `jabber-receiving-iq` signal, which runs before the callback
+  table, hands the answer to `x2_selfping_classify()`, which needs the
+  answer's `from`: the inherited IQ code refuses a reply from another entity
+  than the one asked, and XEP-0410 wants exactly that case judged (a room
+  or service may answer for the occupant; Prosody 13 answers
+  `not-acceptable` from the occupant JID itself).  Result: joined.  Error from the occupant JID: service-unavailable
+  and feature-not-implemented mean joined, not-acceptable and item-not-found
+  mean lost, anything else (remote-server-not-found, remote-server-timeout,
+  ...) is inconclusive.  Error from the room's bare JID or its service
+  domain: lost.  Any other sender: ignored (the IQ stays unconsumed).  A ping
+  without an answer in 30 s is dropped and asked again after another idle
+  interval; an inconclusive answer waits just as long.
+- Lost: the module resets `chat->joined`, clears the roster and sends the join
+  presence again with `jabber_chat_send_join()`, so the stored components
+  (nick, password) apply and the `chat_joined` hook runs once more.  The room
+  archive catch-up (7.2) hangs off that hook and fills the gap.  When the
+  room confirms (self-presence 110, within two minutes) one system notice
+  "Rejoined room after a lost connection" is written.  If the join fails the
+  inherited error path shows the error as for any failed join, and the room
+  is not pinged again until the user joins it.
+- SM resumption: while `js->transport_down` the idle clocks are held at
+  "now", so a long outage never causes an immediate ping on return.
+- Leaving a room needs no cleanup call: every tick drops state of rooms that
+  are no longer in `js->chats` or are marked left.
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -972,6 +1016,11 @@ logs the view's text after each update.
   domains (5).
 - Corrections: sender must match the original sender (7.6).
 - Receipts only to roster contacts with subscription, never for MAM/carbons.
+- Self-ping: an answer counts only if its IQ id is one we sent and its `from`
+  is the occupant JID we pinged, or (errors only) the room's bare JID or its
+  service domain; a result or error from anybody else is ignored, so a
+  third party cannot make us rejoin or hide a lost room.  The rejoin uses the
+  room's own stored settings and shows a fixed notice (no foreign text).
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.
 
