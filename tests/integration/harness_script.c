@@ -20,6 +20,8 @@
  *   sleep SECS
  *   pref s:NAME=V|i:NAME=N|b:NAME=0|1   set an account pref now
  *   buddy-add JID             add to the roster and subscribe
+ *   menu JID [TEXT]           print the prpl's buddy context menu ("MENU
+ *                             label"); with TEXT run the matching entry
  *   quit                      stop (implicit at end of input)
  *   remove-account            delete the account (purple_accounts_delete(),
  *                             as the Accounts dialog does) and stop
@@ -121,6 +123,7 @@ static const Command commands[] = {
 	{ "buddy-add", cmd_buddy_add, "JID  add to the roster and subscribe" },
 	{ "quit", cmd_quit, "  stop (implicit at end of input)" },
 	{ "remove-account", cmd_remove_account, "  delete the account, then stop" },
+	{ "menu", cmd_menu, "JID [TEXT]  list the buddy menu of JID, run the entry containing TEXT" },
 	{ "action", cmd_action, "TEXT  run the prpl action whose label contains TEXT" },
 	{ "plugin-action", cmd_plugin_action, "ID TEXT  run the action of a standard plugin" },
 	/* messages */

@@ -12,6 +12,10 @@ http_file_share (XEP-0363). Self-signed TLS, plaintext auth allowed.
     tests/server/run.sh start     # build image, run, register users
     tests/server/run.sh stop|reset|status|logs|cert
 
+`tests/server/mod_spam_reporting_stub.lua` makes the server advertise
+XEP-0377 (`urn:xmpp:reporting:1`); the custom profile `spam_reporting_stub`
+switches it off.
+
 Profiles: `XMPP2_SERVER_PROFILE=full|nocarbons|nomam|noupload` (or a custom
 comma list such as `carbons,mam`) switches features off; changing profile
 restarts the container. mod_offline is loaded, `max_archive_query_results`
@@ -39,7 +43,7 @@ default HTTP port + 1).
   `expect-ev|expect-next|no-ev|count-ev` with filters (`kind conv who ctype
   flag noflag mtime timeout n text`; `kind=notify` matches
   `purple_notify_message()` dialogs), `expect-debug|no-debug|count-debug`
-  (xmpp2* categories only), `join|leave|groupsend`, `buddy-add`, `focus`,
+  (xmpp2* categories only), `join|leave|groupsend`, `buddy-add`, `menu JID [TEXT]` (buddy context menu), `answer N`, `focus`,
   `cmd`, `correct`, `upload|upload-fail|upload-drop`, `logcount`, `pref`,
   `drop` (shutdown() the c2s socket without a stream close, like a network
   drop), `raw|raw-refused` (send XML through the prpl's `send_raw`, the XML
@@ -61,7 +65,7 @@ default HTTP port + 1).
   `--resource`, `--feature NS` (advertise a caps feature), `send|sendr|sendmany|correct|raw`,
   `groupsend|groupsendmany` (rooms), `wait|nowait`,
   `expect-stanza|no-stanza|count-stanza|expect-out` (regex on raw stanzas),
-  `receipts|markers|carbons on|off`, `bind NAME REGEX` (store group 1 of a stanza, `${NAME}` in later actions), `mam`, `disco`, `join`, `upload`,
+  `receipts|markers|carbons on|off`, `bind NAME REGEX` (store group 1 of a stanza, `${NAME}` in later actions), `mam`, `disco`, `join`, `pep-get NODE [ITEM]` (own PEP items), `upload`,
   `sha256`, `befriend`, `abort`, `--stay SECS`. It can send while the harness
   is offline, which is the basis for MAM catch-up tests.
 - `lib.sh` has shared helpers. A feature test is just:

@@ -621,6 +621,40 @@ Acceptance:
   the nick decides, for all three; existing correction behavior is unchanged
   (`unit-correct`, `integration-correct`).
 
+## M14.8: Displayed synchronization, outgoing (XEP-0490) (done)
+
+Design in ARCHITECTURE 7.17. Helper `ext/mds.c` driven by the markers module,
+pure builder `core/mds_proto.c`, account option `xmpp2_mds_sync`. Incoming
+sync is not possible with libpurple 2 (no way to clear a conversation's
+unread state from a prpl).
+
+Acceptance:
+- Focusing a 1:1 conversation publishes the newest trusted stanza-id of the
+  chat to `urn:xmpp:mds:displayed:0` under the contact's bare JID with the
+  XEP's publish-options; a second device reads back exactly that item
+  (`integration-mds`).
+- Focusing a room publishes the room's stanza-id under the room JID.
+- The same id is never published twice; a newer message replaces the item;
+  a second focus within 5 seconds is held back.
+- Nothing is published with the account option off or when the account's
+  disco#info lacks publish-options (`unit-mds_proto` for the payload).
+
+## M14.9: Spam reporting with blocking (XEP-0377) (done)
+
+Design in ARCHITECTURE 7.18. Module `spam` (`ext/spam.c`), builder
+`core/spam_proto.c`, one new hook `buddy_menu` in the registry.
+
+Acceptance:
+- The buddy context menu has "Report Spam and Block" (or "Block as Spam"
+  without server support for reports); `/spam` does the same in a 1:1
+  conversation; both ask for confirmation, and Cancel sends nothing
+  (`integration-spam`).
+- Confirming sends one XEP-0191 block whose item carries a XEP-0377 spam
+  report with the stanza-id of the contact's last message; the server
+  blocklist then lists the JID and the libpurple deny list matches.
+- A server without `urn:xmpp:reporting:1` receives a plain block, no report.
+- The payload builder is unit tested (`unit-spam_proto`).
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

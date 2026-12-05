@@ -21,6 +21,7 @@
  *
  */
 #include "xmpp2_internal.h"
+#include "ext/ext.h"
 #include "debug.h"
 #include "glibcompat.h"
 #include "imgstore.h"
@@ -1872,6 +1873,8 @@ static GList *jabber_buddy_menu(PurpleBuddy *buddy)
 			m = g_list_append(m, act);
 		}
 	}
+
+	x2_ext_buddy_menu(js, buddy, &m);
 
 	return m;
 }

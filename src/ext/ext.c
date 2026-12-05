@@ -8,7 +8,9 @@
  * add its source to CMakeLists.txt, and append an extern declaration and one
  * table entry below.  The table order is the order of the inbound chain
  * (ARCHITECTURE 6): carbons, receipts-answer, mam, msgref, correction,
- * upload, receipts, markers.  receipts-answer must stay before mam (see
+ * upload, receipts, markers, migrate, spam (a pure observer: it only
+ * records, so it may sit anywhere after mam), selfping, bookmarks.
+ * receipts-answer must stay before mam (see
  * receipts.c).  Per-stream
  * module state goes through x2_ext_get_priv(), not through shared headers.
  */
@@ -34,6 +36,7 @@ extern const X2Ext x2_ext_receipts;
 extern const X2Ext x2_ext_receipts_answer;
 extern const X2Ext x2_ext_markers;
 extern const X2Ext x2_ext_migrate;
+extern const X2Ext x2_ext_spam;
 extern const X2Ext x2_ext_selfping;
 extern const X2Ext x2_ext_bookmarks;
 /* ... one line per module */
@@ -48,6 +51,7 @@ static const X2Ext *const x2_exts[] = {
 	&x2_ext_receipts,
 	&x2_ext_markers,
 	&x2_ext_migrate,
+	&x2_ext_spam,
 	&x2_ext_selfping,
 	&x2_ext_bookmarks,
 	/* ... */
@@ -292,6 +296,16 @@ x2_ext_chat_joined(JabberStream *js, JabberChat *chat)
 	FOR_EACH_EXT(e)
 		if (e->chat_joined)
 			e->chat_joined(js, chat);
+}
+
+void
+x2_ext_buddy_menu(JabberStream *js, PurpleBuddy *buddy, GList **menu)
+{
+	const X2Ext *e;
+
+	FOR_EACH_EXT(e)
+		if (e->buddy_menu)
+			e->buddy_menu(js, buddy, menu);
 }
 
 void

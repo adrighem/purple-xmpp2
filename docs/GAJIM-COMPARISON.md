@@ -17,7 +17,7 @@ or `have` (inherited, kept).
 | Delivery receipts | 0184 | no | yes | done (v0.1.0: protocol, signal, optional notice; v0.2.0: optional `pidgin-xmpp2-ticks` UI) |
 | Chat markers | 0333 | no | yes | done (v0.1.0: 1:1, displayed on focus; v0.2.0: ✓✓ in `pidgin-xmpp2-ticks`) |
 | Last message correction | 0308 | no | yes | done (v0.1.0: receive as "corrected:" line, `/correct`) |
-| Displayed sync across devices | 0490 | no | yes | later |
+| Displayed sync across devices | 0490 | no | yes | done (v0.3: outgoing only, published when a chat or room is focused; incoming impossible in libpurple 2) |
 | Fallback indication | 0428 | no | yes | done (v0.3; helper for replies and retractions) |
 | Message retraction | 0424 | no | yes | done (v0.3: notice line, `/retract`) |
 | Moderation (MUC) | 0425 | no | yes | done (v0.3: receive as notice; sending moderation later) |
@@ -38,6 +38,7 @@ or `have` (inherited, kept).
 | Ad-hoc commands | 0050 | yes | yes | have |
 | In-band registration | 0077 | yes | yes | have |
 | Blocking command | 0191 | yes | yes | have |
+| Spam reporting with block | 0377 | no | yes | done (v0.3: buddy menu, `/spam`; plain block if the server lacks reports) |
 | Ping, entity time, version | 0199, 0202, 0092 | yes | yes | have |
 | User mood, tune, nick | 0107, 0118, 0172 | yes | tune, nick | have |
 | Attention (buzz) | 0224 | yes | no | have |

@@ -150,7 +150,8 @@ src/
     mam_muc.c           XEP-0313 rooms: disco before join, history, join
     statefile.c         persistence glue: path, debounce, account-removed
     receipts.c          XEP-0184
-    markers.c           XEP-0333
+    markers.c           XEP-0333, and the focus trigger of mds.c
+    mds.c               XEP-0490 outgoing: state, publication (called from markers.c)
     peerutil.c          caps policy, subscription gate, notice line (receipts, markers)
     correct.c           XEP-0308 inbound check, marker, outbound hook, and
                         the author identity shared with msgref (7.16)
@@ -168,6 +169,7 @@ src/
     bookmarks.c         XEP-0402/0048 module: hooks, blist signals, reconcile
     bookmarks_net.c     bookmark fetch, publish, retract (PEP and private XML)
     bookmarks_blist.c   bookmarks as PurpleChat nodes
+    spam.c              XEP-0377 reports with XEP-0191 blocks: buddy menu, /spam
   core/                 NEW  pure logic: glib + xmlnode.h only, no purple core,
                              no connection, no UI. Unit tested.
     sid.c               XEP-0359 stanza-id (with by check) / origin-id
@@ -189,6 +191,8 @@ src/
     upload_proto.c      slot request/response, HTTP PUT request, status line
     selfping.c          XEP-0410 answer classification, idle timing
     bookmarks.c         XEP-0402/0048 parse and build, text bounds, publish-options
+    mds_proto.c         XEP-0490 PEP publication with publish-options
+    spam_proto.c        XEP-0191 <block/> with XEP-0377 <report/> builder
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
   tickmap.c             pure logic: tick states, glyphs, bounded LRU id map
   tickbuf.c             GtkTextBuffer only: marks, glyph insert, delete-range
@@ -243,8 +247,14 @@ typedef struct {
     void (*chat_joined)(JabberStream *js, JabberChat *chat);  /* once per join */
     void (*stream_closing)(JabberStream *js);  /* top of jabber_close() */
     void (*carbons_settled)(JabberStream *js); /* carbons enable answered */
+    void (*buddy_menu)(JabberStream *js, PurpleBuddy *buddy, GList **menu);
 } X2Ext;
 ```
+
+`buddy_menu` (spam reporting) is dispatched by `x2_ext_buddy_menu()` from the
+end of `jabber_buddy_menu()` in `buddy.c`, the one upstream line of that
+feature: modules append `PurpleMenuAction` items to the context menu of a
+roster buddy.
 
 `stream_closing` (M3) runs first thing in `jabber_close()`, while buddies,
 chats and the connection still exist: the last moment a module can deliver
@@ -1247,6 +1257,82 @@ In a room it is `occ:<occupant-id>` when the message carries
 - A moderation does not depend on it: it is accepted from the bare room JID
   only (7.14); the moderator's occupant-id in `<moderated/>` is not used.
 
+### 7.17 Displayed synchronization (XEP-0490), outgoing half (implemented)
+
+Helper `ext/mds.c`, called from `ext/markers.c`; no registry entry of its
+own (the state lives in the markers module's per-stream data, the module
+hooks `server_info`, `account_options` and `inbound` of markers.c just
+forward). The incoming half is out of scope: libpurple 2 has no API for a
+prpl to clear the unread state of a conversation, so a `displayed` item
+published by another device cannot mark anything read in Pidgin.
+
+State: per conversation (bare contact JID, bare room JID, never a MUC
+private message), the newest message with a body and a trusted stanza-id
+(7.3) by `ts`, plus the archive that stamped it and what was last published;
+at most 256 conversations, least recently updated dropped. `markers_inbound`
+calls `x2_mds_note()` for every message (live, carbon, MAM, rooms), before
+its own marker handling and whatever the presence subscription.
+
+Trigger: the `conversation-updated` handler of markers.c (7.5) now accepts
+IM and chat conversations. When Pidgin resets `unseen-count` to 0 it calls
+`x2_mds_focused(name)` and, for IMs only, sends the 0333 `displayed`. The
+publication is one PEP item in node `urn:xmpp:mds:displayed:0`, item id the
+conversation's bare JID, payload `<displayed><stanza-id by=ARCHIVE
+id=STANZA_ID/></displayed>` (by = our own bare JID for 1:1, the room JID for
+groupchat), with publish-options `pubsub#persist_items=true`,
+`pubsub#max_items=max`, `pubsub#send_last_published_item=never` and
+`pubsub#access_model=whitelist` (`core/mds_proto.c`, unit tested).
+
+It is sent only if (a) the account option "Sync read state to other devices"
+(`xmpp2_mds_sync`, default on) is set, (b) the disco#info of our own account
+lists `http://jabber.org/protocol/pubsub#publish-options` (arrives through
+`server_info` from our bare JID, so a foreign entity cannot switch it on),
+(c) a trusted stanza-id is known, (d) it differs from the last one published
+for that conversation, and (e) the conversation was not published less than
+5 seconds ago (`X2_MDS_THROTTLE_SEC`; a held-back id goes out at the next
+focus). An error reply to a publication (for example the node exists with
+other settings) switches synchronization off for the session. Debug category
+`xmpp2-mds`. Known limits: a message that arrives in an already focused
+window does not reset `unseen-count`, so it is published at the next reset
+(as in 7.5); the room's stanza-id is trusted only after the room's disco#info
+advertised `urn:xmpp:sid:0` or MAM (7.3). Test: `integration-mds`.
+
+### 7.18 Spam reporting with blocking (XEP-0377 and XEP-0191) (implemented)
+
+Module `spam` (`ext/spam.c`, builder `core/spam_proto.c`), last in the
+registry; its inbound hook only observes (always `X2_PASS`) and may sit
+anywhere after `mam`, because it needs the unwrapped inner message of
+carbons and archives. It remembers, per bare contact JID (never a MUC
+private message), the newest incoming message with a body and a trusted
+stanza-id (7.3), by `ts`, in a table capped at 256 contacts that drops the
+least recently updated one. Entry points: the buddy list context menu
+("Report Spam and Block", through the `buddy_menu` hook) and the `/spam`
+command of a 1:1 conversation, which also covers strangers whose
+conversation Pidgin opened without a roster entry. A MUC occupant menu is
+not offered: libpurple 2 has no per-occupant menu hook for a prpl.
+
+Flow: `purple_request_action()` asks first (the text says whether the server
+takes reports); Cancel does nothing. On confirmation one IQ set goes out,
+`<block xmlns='urn:xmpp:blocking'><item jid=BARE><report
+xmlns='urn:xmpp:reporting:1' reason='urn:xmpp:reporting:spam'><stanza-id
+xmlns='urn:xmpp:sid:0' by=ARCHIVE id=ID/></report></item></block>` (XEP-0377
+0.4.1, section 6; the stanza-id copy is omitted without a trusted one). The
+JID is added to the libpurple deny list with `purple_privacy_deny_add(...,
+local_only=TRUE)` so Pidgin's privacy dialog agrees and no second block IQ is
+sent; the server's block push repeats it harmlessly. If the server answers
+with an error the user is told and the block list is requested again, which
+undoes the local change. A system line "Reported as spam and blocked." (or
+"Blocked.") goes into an open conversation. The report is only added when the
+disco#info of our server domain (the `server_info` hook, domain only)
+advertises `urn:xmpp:reporting:1`; otherwise the same flow sends a plain
+block and the menu entry reads "Block as Spam". Without `urn:xmpp:blocking`
+(`JABBER_CAP_BLOCKING`) the menu entry is absent and `/spam` shows the
+inherited "Server doesn't support blocking" error. Debug category
+`xmpp2-spam`. Tests: `unit-spam_proto`, `integration-spam` (menu and `/spam`,
+with and without the reporting feature; the Prosody 13 test server gets the
+feature from `tests/server/mod_spam_reporting_stub.lua`, since its core has
+no spam reporting module and its blocklist simply ignores the report).
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -1299,6 +1385,16 @@ In a room it is `occ:<occupant-id>` when the message carries
   over-long password is dropped, not cut), at most 500 entries are taken.
   Nothing from a bookmark reaches a conversation.  A chat is only removed on
   a retraction or at the first fetch if it carries `xmpp2-bookmark`.
+- MDS: only stanza-ids that passed the trust rule of 7.3 are published, never
+  a foreign `@id`; the item id is the bare JID of a conversation, never a MUC
+  private message's full JID; publication needs the capability seen in our own
+  account's disco#info; nothing is read from the node (no incoming half), so
+  no remote device can change local state.
+- Spam reports: only on explicit user confirmation, never automatic; only to
+  our own server, to whom the user's own block would go anyway; the reported
+  JID is the bare JID of the conversation or buddy, never taken from message
+  content; the stanza-id copy is only a trusted one (7.3) of that contact.
+  Nothing from a contact is written into a conversation unescaped.
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.
 

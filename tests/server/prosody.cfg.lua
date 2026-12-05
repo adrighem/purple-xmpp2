@@ -24,8 +24,9 @@ modules_enabled = without({
 	"roster", "saslauth", "tls", "dialback", "disco", "carbons", "pep",
 	"private", "blocklist", "vcard4", "vcard_legacy", "version", "uptime",
 	"time", "ping", "register", "mam", "offline", "smacks", "csi_simple",
-	"http", "admin_adhoc", "admin_shell", "bookmarks",
+	"http", "admin_adhoc", "admin_shell", "bookmarks", "spam_reporting_stub",
 })
+plugin_paths = { "/usr/local/lib/prosody/modules" }
 
 -- Belt and braces: never load carbons when the profile disables it.
 modules_disabled = disabled.carbons and { "carbons" } or { }

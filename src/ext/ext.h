@@ -84,6 +84,11 @@ typedef struct {
 	 * The account MAM catch-up waits for it (ARCHITECTURE 5, 7.1).
 	 */
 	void (*carbons_settled)(JabberStream *js);
+	/*
+	 * The buddy list context menu of @a buddy is being built
+	 * (jabber_buddy_menu()): append PurpleMenuAction items to *menu.
+	 */
+	void (*buddy_menu)(JabberStream *js, PurpleBuddy *buddy, GList **menu);
 } X2Ext;
 
 /* Dispatchers, called from the inherited code. Safe with no modules. */
@@ -103,6 +108,7 @@ void x2_ext_chat_join_presence(JabberStream *js, JabberChat *chat,
                                xmlnode *muc_x);
 void x2_ext_chat_joined(JabberStream *js, JabberChat *chat);
 void x2_ext_stream_closing(JabberStream *js);
+void x2_ext_buddy_menu(JabberStream *js, PurpleBuddy *buddy, GList **menu);
 
 /**
  * Called by the carbons module once per stream after its <enable/> IQ was

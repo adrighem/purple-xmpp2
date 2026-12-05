@@ -124,6 +124,7 @@ void cmd_pref(const char *cmd, char *arg);
 void cmd_buddy_add(const char *cmd, char *arg);
 void cmd_expect_account(const char *cmd, char *arg);
 void cmd_action(const char *cmd, char *arg);
+void cmd_menu(const char *cmd, char *arg);
 void cmd_plugin_action(const char *cmd, char *arg);
 /* harness_cmds_msg.c */
 void cmd_send(const char *cmd, char *arg);

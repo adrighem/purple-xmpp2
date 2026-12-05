@@ -28,6 +28,7 @@ the server archive and shows it in the right conversation, in order, once.
 | HTTP file upload | XEP-0363 | Used for sending files; falls back to SI file transfer when the server has no upload service |
 | Delivery receipts | XEP-0184 | Sent and received; optional notice line, signal `xmpp2-receipt` |
 | Chat markers | XEP-0333 | 1:1 chats: `displayed` is sent when you focus the conversation; signal `xmpp2-marker` |
+| Spam reporting | XEP-0377, XEP-0191 | Buddy menu "Report Spam and Block" and `/spam` in a 1:1 conversation (also for strangers) ask first, then block the contact and, if your server supports it, report them as spam with their last message's id. Servers without reports get a plain block |
 | Message correction | XEP-0308 | Corrections show as a new "corrected:" line; `/correct TEXT` fixes your last message |
 | MUC self-ping | XEP-0410 | A joined room that has been quiet for 10 minutes is pinged through your own occupant JID. If the room no longer knows you (server restart, lost session), it is rejoined silently, the archive fills the gap and one notice is shown |
 | Room bookmark sync | XEP-0402, XEP-0048 | Saved chats of the buddy list are your bookmarks on the server: bookmarks you add on another device appear (and auto-join rooms are joined), chats you add, rename or remove here are published, and changes elsewhere arrive live. Servers without PEP bookmarks use the older private XML storage |
@@ -36,6 +37,7 @@ the server archive and shows it in the right conversation, in order, once.
 | Message replies | XEP-0461 | A reply shows one quote line (`↪ Alice: “…”`) of the message it answers instead of the sender's fallback quote; replying from Pidgin is not possible yet |
 | Occupant id | XEP-0421 | In rooms that advertise it, the same person keeps its identity across a nick change for corrections, reactions and retractions |
 | Account migration from the built-in plugin | | Copies accounts, buddy list and room bookmarks |
+| Displayed sync to other devices | XEP-0490 | Focusing a 1:1 chat or room publishes the newest message as read, so Gajim, Conversations or Dino mark it read too. Outgoing only (Pidgin cannot be told to clear its unread state); account option "Sync read state to other devices" (default on) |
 | Delivery and read ticks in Pidgin | XEP-0184, XEP-0333 | Optional Pidgin plugin `pidgin-xmpp2-ticks` (new in v0.2.0): ✓ after your sent line when delivered, ✓✓ when displayed; see [Ticks in Pidgin](#ticks-in-pidgin) |
 
 ### How offline messages work
@@ -88,6 +90,7 @@ deleted because its bookmark was removed elsewhere if the sync created or
 published it; the server's values win when both sides differ. A chat you
 remove while the account is offline comes back at the next login, because the
 server still has its bookmark: remove chats while connected.
+| Sync read state to other devices | on | `xmpp2_mds_sync`; publishes what you read (XEP-0490), outgoing only
 
 ### Limitations
 
