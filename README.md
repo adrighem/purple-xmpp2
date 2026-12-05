@@ -1,7 +1,7 @@
 # purple-xmpp2
 
 > [!WARNING]
-> **Early development (v0.1.0 candidate).** This is an unofficial third-party
+> **Early development (v0.2).** This is an unofficial third-party
 > plugin and is not part of Pidgin.
 
 `purple-xmpp2` is an XMPP protocol plugin (`prpl-xmpp2`, shown as **XMPP
@@ -19,7 +19,7 @@ the server archive and shows it in the right conversation, in order, once.
 
 ## Features
 
-| Feature | XEP | Status in v0.1.0 |
+| Feature | XEP | Status in v0.2 |
 | --- | --- | --- |
 | Everything the built-in XMPP plugin does, except the dropped parts below | | Inherited (forked from Pidgin 2.14.14) |
 | Message archive catch-up | XEP-0313 | 1:1 chats and group chats. Offline and other-device messages appear on login with their original time; room history on join comes from the room archive instead of replayed legacy history |

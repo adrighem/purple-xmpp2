@@ -440,7 +440,7 @@ Acceptance:
 - Messages typed during the gap are delivered once after resume.
 - All earlier integration tests still pass.
 
-## M11: packaging and CI (done, pending first release)
+## M11: packaging and CI (done, first release v0.1.0)
 
 Acceptance:
 - `dpkg-buildpackage -us -uc` on Debian 13 and Ubuntu 24.04 produces a
@@ -451,7 +451,7 @@ Acceptance:
   integration suite on Debian 13 with the Prosody container, release-please
   with `include-commit-authors`.
 
-## M12: v0.1.0 release (M1 to M9)
+## M12: v0.1.0 release (M1 to M9) (done, released 2026-11-20)
 
 Acceptance:
 - All milestone acceptance tests green in CI.

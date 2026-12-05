@@ -94,6 +94,11 @@ intentional compatibility break. Only `feat` and `fix` appear in release notes.
 Reference issues in the message (`refs #12`, `fixes #12`) so they close on
 release.
 
+Update documentation in the same commit as the change it describes:
+README.md, CONTRIBUTING.md, docs/, tests/README.md, man pages, and code
+comments. A commit that changes behavior, options, build steps, or supported
+features without the matching docs update is incomplete.
+
 Release Please owns `CHANGELOG.md`, `version.txt`,
 `.release-please-manifest.json`, and the version in
 `packaging/rpm/purple-xmpp2.spec`. Do not edit them in an ordinary pull request.
