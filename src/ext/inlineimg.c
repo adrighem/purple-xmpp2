@@ -30,6 +30,8 @@
 #include "imgstore.h"
 
 #include "core/inline_img.h"
+#include "core/sid.h"
+#include "ext/correct.h"
 #include "ext/ext.h"
 #include "ext/httpget.h"
 #include "ext/upload.h"
@@ -70,15 +72,126 @@ typedef struct {
 	X2HttpGet *get;
 } Job;
 
+/* Own room messages remembered (ids we sent, our occupant-id) */
+#define X2_IMG_OWN_MAX 256
+
 typedef struct {
 	GQueue pending;    /* Job *, waiting for a slot, oldest first */
 	GList *active;     /* Job *, with a fetch in flight */
+	GQueue own;        /* char *: "id:<id>" of room messages we sent, and
+	                    * "occ:<occupant-id>" of ours as a live room
+	                    * message showed it; newest last, bounded */
 } ImgState;
 
 static ImgState *
 img_state(JabberStream *js)
 {
 	return js ? x2_ext_get_priv(js, &x2_ext_inlineimg) : NULL;
+}
+
+static void
+own_remember(ImgState *st, const char *key)
+{
+	GList *l;
+
+	for (l = st->own.head; l != NULL; l = l->next)
+		if (purple_strequal(l->data, key))
+			return;
+	if (g_queue_get_length(&st->own) >= X2_IMG_OWN_MAX)
+		g_free(g_queue_pop_head(&st->own));
+	g_queue_push_tail(&st->own, g_strdup(key));
+}
+
+static gboolean
+own_known(const ImgState *st, const char *key)
+{
+	GList *l;
+
+	for (l = st->own.head; l != NULL; l = l->next)
+		if (purple_strequal(l->data, key))
+			return TRUE;
+	return FALSE;
+}
+
+/* "<prefix><value>" is one of ours? */
+static gboolean
+own_known_as(const ImgState *st, const char *prefix, const char *value)
+{
+	char *key;
+	gboolean r;
+
+	if (value == NULL || *value == '\0')
+		return FALSE;
+	key = g_strconcat(prefix, value, NULL);
+	r = own_known(st, key);
+	g_free(key);
+	return r;
+}
+
+/* Is the nick of this room message (from room@service/nick) ours? */
+static gboolean
+room_nick_is_ours(JabberStream *js, const char *from)
+{
+	JabberID *jid = from ? jabber_id_new(from) : NULL;
+	JabberChat *chat;
+	const char *mine;
+	gboolean r = FALSE;
+
+	if (jid == NULL)
+		return FALSE;
+	chat = jid->resource && jid->node
+	       ? jabber_chat_find(js, jid->node, jid->domain) : NULL;
+	if (chat != NULL && chat->conv != NULL) {
+		mine = purple_conv_chat_get_nick(PURPLE_CONV_CHAT(chat->conv));
+		r = mine != NULL && purple_strequal(mine, jid->resource);
+	}
+	jabber_id_free(jid);
+	return r;
+}
+
+/* Our occupant-id, from a live room message under our nick (the room lets
+ * only one occupant hold a nick, so it is ours), if the room stamps them */
+static void
+room_learn_own(JabberStream *js, const X2Msg *m)
+{
+	ImgState *st = img_state(js);
+	char *sender;
+
+	if (st == NULL || m->delayed ||
+	    !room_nick_is_ours(js, xmlnode_get_attrib(m->msg, "from")))
+		return;
+	sender = x2_correct_sender(js, m);
+	if (sender != NULL && g_str_has_prefix(sender, "occ:"))
+		own_remember(st, sender);
+	g_free(sender);
+}
+
+/*
+ * Is this room message ours?  A live one under our nick is.  A delayed one
+ * (join history, MAM) may come from an earlier holder of our nick: it is
+ * ours only if its id is one we sent, or its occupant-id (from a room that
+ * stamps and strips them) is the one our live messages showed.
+ */
+static gboolean
+room_msg_is_own(JabberStream *js, const X2Msg *m, gboolean nick_is_ours)
+{
+	ImgState *st = img_state(js);
+	char *sender, *origin;
+	gboolean own;
+
+	if (!nick_is_ours || st == NULL)
+		return FALSE;
+	if (!m->delayed)
+		return TRUE;
+	sender = x2_correct_sender(js, m);
+	origin = x2_sid_origin_id(m->msg);
+	own = own_known_as(st, "id:", xmlnode_get_attrib(m->msg, "id")) ||
+	      own_known_as(st, "id:", origin) ||
+	      (sender != NULL && g_str_has_prefix(sender, "occ:") &&
+	       own_known(st, sender));
+	g_free(origin);
+	g_free(sender);
+	return own;
 }
 
 static void
@@ -332,7 +445,8 @@ want_inbound(JabberStream *js, X2Msg *m, const char *url)
 			goto no;
 		}
 		mine = purple_conv_chat_get_nick(PURPLE_CONV_CHAT(chat->conv));
-		job->own = mine != NULL && purple_strequal(mine, jid->resource);
+		job->own = room_msg_is_own(js, m, mine != NULL &&
+		                           purple_strequal(mine, jid->resource));
 		if (!(job->own ? contacts : rooms))
 			goto no;
 		job->kind = JOB_CHAT;
@@ -382,6 +496,8 @@ inlineimg_inbound(JabberStream *js, X2Msg *m)
 	char *body, *oob, *url;
 	Job *job;
 
+	if (purple_strequal(type, "groupchat"))
+		room_learn_own(js, m);
 	if (purple_strequal(type, "error") || purple_strequal(type, "headline") ||
 	    (!purple_account_get_bool(account, X2_IMG_OPT_CONTACTS, TRUE) &&
 	     !purple_account_get_bool(account, X2_IMG_OPT_ROOMS, FALSE)))
@@ -413,6 +529,16 @@ inlineimg_outbound(JabberStream *js, xmlnode *message, X2Out *o)
 	Job *job;
 	JabberID *jid;
 
+	if (o->groupchat && o->has_body && o->id != NULL) {
+		/* our room messages come back with this id: remember it, so the
+		 * copy in a later archive page is known as ours */
+		ImgState *st = img_state(js);
+		char *key = g_strconcat("id:", o->id, NULL);
+
+		if (st != NULL)
+			own_remember(st, key);
+		g_free(key);
+	}
 	if (o->groupchat || !o->has_body || to == NULL ||
 	    !purple_account_get_bool(account, X2_IMG_OPT_CONTACTS, TRUE))
 		return;
@@ -465,6 +591,7 @@ inlineimg_stream_new(JabberStream *js)
 	ImgState *st = g_new0(ImgState, 1);
 
 	g_queue_init(&st->pending);
+	g_queue_init(&st->own);
 	x2_ext_set_priv(js, &x2_ext_inlineimg, st);
 }
 
@@ -498,6 +625,8 @@ inlineimg_stream_free(JabberStream *js)
 		return;
 	if (st->active != NULL || !g_queue_is_empty(&st->pending))
 		g_critical("xmpp2: inline image fetches alive at stream_free");
+	while (!g_queue_is_empty(&st->own))
+		g_free(g_queue_pop_head(&st->own));
 	g_free(st);
 	x2_ext_set_priv(js, &x2_ext_inlineimg, NULL);
 }

@@ -1451,7 +1451,13 @@ list, and our own messages from other devices (carbons, archive) and from
 this device (the outbound hook, so an uploaded file and a pasted link show
 too); option `inline_images_rooms` (default off) covers room occupants and
 private messages inside a joined room. Our own message reflected by a room
-is ours and follows the first option. Anybody else (a stranger, a contact not
+is ours and follows the first option: a live message under our nick is ours
+(the room lets only one occupant hold a nick), but a delayed one (join
+history, MAM) may come from an earlier holder of the nick, so it counts as
+ours only if its `id` or `origin-id` is one we sent from this stream, or
+its occupant-id (7.16, from a room that advertises it) is the one our live
+messages carried; otherwise it is an occupant's message and follows the
+rooms option. Anybody else (a stranger, a contact not
 in the roster) never causes a fetch.
 
 Ordering, and why the text is not held back: the message is delivered as
@@ -1520,7 +1526,8 @@ the log and not shown again when history is reopened; an image
 server on the local network or on this machine is not fetched (see above).
 Tests: `unit-inline_img`, `unit-upload` (host classifier), `unit-http_get`, `integration-inline_images` (Prosody `http_file_share` over
 https: contact, stranger, fake image, size cap, own message from another
-device, MAM catch-up with the queue, rooms, sign-off with fetches running).
+device, MAM catch-up with the queue, rooms, a delayed message under our
+nick from a previous holder, sign-off with fetches running).
 
 ### 7.20 Message styling (XEP-0393), receiving
 
@@ -1817,7 +1824,8 @@ never sent before the roster (the hook only runs while connected).
   host (localhost, loopback, RFC 1918, link-local, CGNAT, unique-local), in
   the first URL and in every redirect target, and no port hopping on a
   redirect (DNS rebinding and the interactive TLS prompt of libpurple 2
-  remain, see 7.19); the body must be exactly the
+  remain, see 7.19); a delayed room message under our nick is ours only
+  by a sent id or our occupant-id, not by the nick alone; the body must be exactly the
   one link (and equal to the OOB url if there is one); https only unless
   the plaintext option is on, also across redirects (three at most); a
   size cap, a deadline and a pixel cap; magic bytes and header size checked

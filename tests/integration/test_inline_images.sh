@@ -182,6 +182,23 @@ SCRIPT
 kill "$CAROL_PID" 2>/dev/null || true
 pass "rooms: no picture by default, picture with the rooms option; own reflection shown"
 
+# 5b. A delayed room message under our nick is not ours: the previous holder
+# of the nick left a link in the room, we join with the nick and the room
+# history shows it. With the rooms option off (the default) nothing is
+# fetched; before the fix the nick alone made it "ours" and it was.
+run_peer bob --do "join images-hist@conference.localhost alicenick" \
+	--do "groupsend images-hist@conference.localhost $GOOD" \
+	--do "sleep 1" --do "leave images-hist@conference.localhost" >/dev/null
+run_harness alice --pref b:inline_images_rooms=0 <<SCRIPT
+connect 30
+join images-hist@conference.localhost alicenick
+expect-ev timeout=20 ctype=chat text=/good.png
+sleep 3
+no-ev timeout=1 ctype=chat flag=IMAGES
+disconnect
+SCRIPT
+pass "rooms: a delayed message under our nick from a previous holder is not ours"
+
 # 6. Sign-off while fetches run: no crash, no critical, no lingering fetch.
 run_peer bob "${BURST[@]}" >/dev/null
 run_harness alice --debug <<SCRIPT
