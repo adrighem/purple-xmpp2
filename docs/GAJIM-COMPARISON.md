@@ -24,7 +24,7 @@ or `have` (inherited, kept).
 | Replies | 0461 | no | yes | later |
 | Occupant id | 0421 | no | yes | later (used if present for corrections) |
 | Bookmarks 2 (PEP, autojoin sync) | 0402 | no (local blist only) | yes | later |
-| Client state indication | 0352 | no | yes | later (cheap: Pidgin idle/away) |
+| Client state indication | 0352 | no | yes | done (v0.3: inactive while idle or away) |
 | Direct TLS via SRV | 0368 | old-SSL option only | yes | done (v0.3) |
 | SCRAM-SHA-256, SASL2, FAST | RFC 7677, 0388, 0484 | SCRAM-SHA-1 only | SHA-256 yes | done (v0.3: SCRAM-SHA-256 and -PLUS with tls-server-end-point, XEP-0440); SASL2, FAST later |
 | Message styling | 0393 | no (XHTML-IM instead) | yes | later |

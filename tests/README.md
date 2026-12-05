@@ -48,7 +48,9 @@ default HTTP port + 1).
   `drop` (shutdown() the c2s socket without a stream close, like a network
   drop), `raw|raw-refused` (send XML through the prpl's `send_raw`, the XML
   console path),
-  `action TEXT` (run a prpl action by label), `plugin-action ID TEXT` (run the
+  `status ID [MESSAGE]` (set the account status: available, away,
+  extended_away, dnd), `idle SECS` (idle as the idle tracker sets it, 0:
+  back), `action TEXT` (run a prpl action by label), `plugin-action ID TEXT` (run the
   action of a standard plugin, as Tools > Plugin Actions does), `answer N`/`no-request`
   (`purple_request_action()` has a recording UI: the script presses a
   button), `remove-account` (delete the account as the Accounts dialog
@@ -118,6 +120,10 @@ default HTTP port + 1).
   (`xmpp2-sasl` debug lines) and the verified server signature. Whether
   `-PLUS` is expected depends on the first login's "can bind" line (the
   NSS SSL plugin exposes no peer certificate).
+- `test_csi.sh` (PLAN M14.3) drives `status` and `idle`, follows the
+  `xmpp2-csi` debug lines (harness `--debug` in the background) and reads
+  the session's CSI state from Prosody with `prosodyctl shell`; `drop`
+  checks the re-sent state after a resumption.
 - `test_ticks.sh` (PLAN M13) runs a real Pidgin under xvfb-run with
   `pidgin-xmpp2-ticks.so` (`TICKS_SO`) and an alice account in a scratch
   profile; the plugin's test hook (`XMPP2_TICKS_TEST_PEER`, needs

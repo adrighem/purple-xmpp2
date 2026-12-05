@@ -158,6 +158,7 @@ src/
     upload.c            XEP-0363 (PurpleXfer glue)
     migrate.c           clone prpl-jabber accounts
     directtls.c         XEP-0368 SRV lookups and direct TLS connect (7.10)
+    csi.c               XEP-0352 client state indication (7.12)
     sasl_scram.c        SASL SCRAM mechanisms, replaces auth_scram.c (7.11)
   core/                 NEW  pure logic: glib + xmlnode.h only, no purple core,
                              no connection, no UI. Unit tested.
@@ -174,6 +175,7 @@ src/
     corrlog.c           bounded (conversation, id) -> author log, last sent id
     upload_proto.c      slot request/response, HTTP PUT request, status line
     srvmerge.c          XEP-0368 merge of direct TLS and STARTTLS SRV answers
+    csi.c               XEP-0352 what to send when (fresh vs resumed session)
     scram.c             SCRAM-SHA-1/-SHA-256 client messages and checks
     certbind.c          tls-server-end-point binding from the certificate DER
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
@@ -1092,6 +1094,32 @@ password. The `-PLUS` path itself is covered by the unit tests and by a
 check that the NSS export of a certificate decodes to the DER whose
 SHA-256 equals libpurple's fingerprint.
 
+### 7.12 Client state indication (XEP-0352)
+
+`ext/csi.c`, account option `csi` ("Tell server when idle (save
+bandwidth)", default on). `stream_features` notes
+`<csi xmlns='urn:xmpp:csi:0'/>` (our server's post-auth features; once
+seen it stays set for the `JabberStream`). `presence_update` (5) runs on
+every status and idle change: the wanted state is inactive when the
+account is idle (`js->idle`, set by `jabber_idle_set()`) or its status
+primitive is away or extended away, else active (`core/csi.c`). Idle and
+away both mean nobody is at the screen; Pidgin's auto-away follows idle
+anyway. A message with a body still arrives at once on Prosody
+(`mod_csi_simple` holds only presence, chat states and similar noise).
+
+When to send: a new session starts active on the server, so nothing goes
+out until the user is idle or away; afterwards only changes. The state
+belongs to the session and survives XEP-0198 resumption, but we cannot
+know what the server kept, so after a resumption (the stream id changed
+since the last decision; `jabber_sm_resume_resumed()` calls
+`jabber_presence_send()`, which runs the hook) the wanted state is sent
+again; both elements are idempotent. A full reconnect is a new
+`JabberStream` and a new session. The elements are nonzas: sent with
+`jabber_send_raw()`, never counted or queued by stream management, and
+never sent before the roster (the hook only runs while connected).
+`integration-csi` checks the session state in Prosody through
+`prosodyctl shell` and the resumption path with `drop`.
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -1121,6 +1149,8 @@ SHA-256 equals libpurple's fingerprint.
   time and required before `<success/>` is accepted; secrets wiped; `-PLUS`
   only with a verified `tls-server-end-point` value, `y` flag when the
   server lists no `-PLUS`.
+- CSI (7.12): the feature is taken only from our server's stream
+  features; nothing from contacts is involved.
 - Direct TLS (7.10): the TLS host (SNI and certificate check) is always the
   XMPP domain, never an SRV target; a rejected certificate never falls back
   to another target.

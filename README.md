@@ -31,6 +31,7 @@ the server archive and shows it in the right conversation, in order, once.
 | Message correction | XEP-0308 | Corrections show as a new "corrected:" line; `/correct TEXT` fixes your last message |
 | Account migration from the built-in plugin | | Copies accounts, buddy list and room bookmarks |
 | SCRAM-SHA-256 and channel binding | RFC 7677, RFC 5929, XEP-0440 | New in v0.3: SCRAM-SHA-256-PLUS > SCRAM-SHA-1-PLUS > SCRAM-SHA-256 > SCRAM-SHA-1 > PLAIN; `-PLUS` binds the login to the server's TLS certificate (`tls-server-end-point`) when the server offers it and libpurple's SSL plugin exposes the certificate (the GnuTLS plugin does; the NSS plugin of Debian and Ubuntu does not, so there plain SCRAM is used) |
+| Client state indication | XEP-0352 | New in v0.3: while you are idle or away the server is told `<inactive/>` and may hold back presence and typing noise (saves bandwidth and battery); `<active/>` when you are back |
 | Direct TLS via SRV | XEP-0368 | New in v0.3: `_xmpps-client._tcp` and `_xmpp-client._tcp` are both looked up and tried in priority order, direct TLS first on a tie, falling back to the next target on failure; the certificate is checked against your XMPP domain |
 | Delivery and read ticks in Pidgin | XEP-0184, XEP-0333 | Optional Pidgin plugin `pidgin-xmpp2-ticks` (new in v0.2.0): ✓ after your sent line when delivered, ✓✓ when displayed; see [Ticks in Pidgin](#ticks-in-pidgin) |
 
@@ -66,6 +67,7 @@ transfer proxies, custom smileys), the Advanced tab has:
 | Show delivery and read notices | off | Prints "Message delivered." style lines in the conversation |
 | Allow unencrypted file upload | off | `allow_plain_http_upload`; permits `http://` upload slots |
 | Resume the session after a network drop | on | `sm_resume`; XEP-0198 resumption as a silent reconnect |
+| Tell server when idle (save bandwidth) | on | `csi`; XEP-0352 inactive while idle or away |
 | Use Direct TLS via SRV when available | on | `direct_tls_srv`; XEP-0368, only when no connect server is set and "Use old-style SSL" is off |
 
 ### Limitations

@@ -110,6 +110,8 @@ static const Command commands[] = {
 	{ "sleep", cmd_sleep, "SECS  wait" },
 	{ "pref", cmd_pref, "s:NAME=V|i:NAME=N|b:NAME=0|1  set an account pref now" },
 	{ "buddy-add", cmd_buddy_add, "JID  add to the roster and subscribe" },
+	{ "status", cmd_status, "ID [MESSAGE]  set the account status (available, away, extended_away, dnd)" },
+	{ "idle", cmd_idle, "SECS  idle for SECS seconds (0: not idle), as the idle tracker does" },
 	{ "quit", cmd_quit, "  stop (implicit at end of input)" },
 	{ "remove-account", cmd_remove_account, "  delete the account, then stop" },
 	{ "action", cmd_action, "TEXT  run the prpl action whose label contains TEXT" },

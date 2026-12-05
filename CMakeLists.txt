@@ -53,6 +53,7 @@ set(XMPP2_SOURCES
     src/ext/carbons.c
     src/ext/correct.c
     src/ext/correct_cmd.c
+    src/ext/csi.c
     src/ext/directtls.c
     src/ext/ext.c
     src/ext/mam.c
@@ -103,6 +104,7 @@ add_library(x2core STATIC
     src/core/carbon_parse.c
     src/core/certbind.c
     src/core/corrlog.c
+    src/core/csi.c
     src/core/dedup.c
     src/core/forward.c
     src/core/jid.c

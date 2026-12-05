@@ -519,6 +519,19 @@ Acceptance:
   peer certificate; libpurple's NSS plugin does not, then GS2 flag `n`),
   no binding offer, wrong password refused (`integration-scram`).
 
+## M14.3: Client state indication (XEP-0352) (done)
+
+`ext/csi.c` and `core/csi.c`; design in ARCHITECTURE 7.12. Account option
+`csi` (default on).
+
+Acceptance:
+- With the server feature, away, extended away or idle sends `<inactive/>`
+  once, back to available and not idle sends `<active/>`; Prosody's session
+  shows the state (`integration-csi`, `unit-csi`).
+- Nothing is sent while active on a fresh session, nor with the option off
+  or without the server feature.
+- After a XEP-0198 resumption the current state is sent again.
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1
