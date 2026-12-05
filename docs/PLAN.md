@@ -703,6 +703,56 @@ Acceptance:
   advertised exactly while it is on.
 - Sending is unchanged (XHTML-IM from Pidgin's formatting).
 
+## M14.12: Direct TLS via SRV (XEP-0368) (done)
+
+`ext/directtls.c` (connect hook) and `core/srvmerge.c`; design in
+ARCHITECTURE 7.21. Account option `direct_tls_srv` (default on).
+
+Acceptance:
+- Without a connect server, `_xmpps-client._tcp` and `_xmpp-client._tcp`
+  are both resolved and tried in merged priority order, direct TLS first on
+  a tie (`unit-srvmerge`, `integration-directtls` case 1).
+- A dead target or a failed TLS handshake moves on to the next target
+  (`integration-directtls` cases 2 and 3); a rejected certificate stops.
+- SNI and certificate check use the XMPP domain, not the SRV target
+  (case 4: target given as an address).
+- Option off, connect server set, or old-style SSL: inherited path
+  unchanged (case 5; every other integration test sets a connect server).
+- XEP-0198 resumption reconnects through the same target logic (case 6:
+  `drop` on the direct TLS socket, resumed over direct TLS).
+
+## M14.13: SCRAM-SHA-256 and channel binding (done)
+
+`ext/sasl_scram.c`, `core/scram.c`, `core/certbind.c`; design in
+ARCHITECTURE 7.22. Replaces the inherited `auth_scram.c`.
+
+Acceptance:
+- RFC 5802 (SHA-1) and RFC 7677 (SHA-256) test vectors pass; channel
+  binding and `y` flag vectors cross-checked with Python (`unit-scram`).
+- tls-server-end-point values of ECDSA SHA-1/256/384 and RSA SHA-512
+  certificates match `openssl x509 -outform DER | shaNNNsum`; Ed25519 and
+  every truncation are refused (`unit-certbind`).
+- Hostile server messages are refused: short or foreign nonce, iteration
+  count outside 4096..1,000,000, `m=`, reordered or duplicate attributes,
+  bad base64, wrong or missing server signature (`unit-scram`).
+- Prosody 13: SHA-1 and SHA-256 keys log in (SCRAM-SHA-1 / SCRAM-SHA-256,
+  `-PLUS` with `tls-server-end-point` where the SSL plugin exposes the
+  peer certificate; libpurple's NSS plugin does not, then GS2 flag `n`),
+  no binding offer, wrong password refused (`integration-scram`).
+
+## M14.14: Client state indication (XEP-0352) (done)
+
+`ext/csi.c` and `core/csi.c`; design in ARCHITECTURE 7.23. Account option
+`csi` (default on).
+
+Acceptance:
+- With the server feature, away, extended away or idle sends `<inactive/>`
+  once, back to available and not idle sends `<active/>`; Prosody's session
+  shows the state (`integration-csi`, `unit-csi`).
+- Nothing is sent while active on a fresh session, nor with the option off
+  or without the server feature.
+- After a XEP-0198 resumption the current state is sent again.
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

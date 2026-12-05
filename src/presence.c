@@ -252,6 +252,9 @@ void jabber_presence_send(JabberStream *js, gboolean force)
 	}
 	g_free(stripped);
 
+	/* xmpp2: status or idle may have changed (XEP-0352 csi) */
+	x2_ext_presence_update(js);
+
 	/* next, check if there are any changes to the tune values */
 	if (purple_status_is_active(tune)) {
 		artist = purple_status_get_attr_string(tune, PURPLE_TUNE_ARTIST);

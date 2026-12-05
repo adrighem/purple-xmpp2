@@ -98,6 +98,27 @@ typedef struct {
 	 * (jabber_buddy_menu()): append PurpleMenuAction items to *menu.
 	 */
 	void (*buddy_menu)(JabberStream *js, PurpleBuddy *buddy, GList **menu);
+	/*
+	 * jabber_stream_connect() without a configured connect server (also
+	 * for each XEP-0198 resumption attempt): return TRUE to take over
+	 * resolving and connecting the transport.  The module then hands the
+	 * socket or TLS connection to jabber_login_callback() /
+	 * jabber_login_callback_ssl() and keeps pending work in
+	 * js->srv_query_data, js->connect_data or js->gsc, so the inherited
+	 * close paths cancel it.  The first module returning TRUE wins.
+	 */
+	gboolean (*connect)(JabberStream *js);
+	/*
+	 * Every <stream:features/> (before TLS, before and after SASL, and on
+	 * each resumption stream), before the inherited code acts on it.
+	 * Coming from our server, after TLS when TLS is used.
+	 */
+	void (*stream_features)(JabberStream *js, xmlnode *features);
+	/*
+	 * jabber_presence_send() ran while connected: the user's status or
+	 * idle time may have changed (also after a XEP-0198 resumption).
+	 */
+	void (*presence_update)(JabberStream *js);
 } X2Ext;
 
 /* Dispatchers, called from the inherited code. Safe with no modules. */
@@ -120,6 +141,10 @@ void x2_ext_chat_join_presence(JabberStream *js, JabberChat *chat,
 void x2_ext_chat_joined(JabberStream *js, JabberChat *chat);
 void x2_ext_stream_closing(JabberStream *js);
 void x2_ext_buddy_menu(JabberStream *js, PurpleBuddy *buddy, GList **menu);
+/* TRUE if a module took over connecting (see connect above) */
+gboolean x2_ext_connect(JabberStream *js);
+void x2_ext_stream_features(JabberStream *js, xmlnode *features);
+void x2_ext_presence_update(JabberStream *js);
 
 /**
  * Called by the carbons module once per stream after its <enable/> IQ was

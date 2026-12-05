@@ -111,9 +111,10 @@ features we keep):
 | `bosh.c` (XEP-0124/0206) | ~1.1k | Niche for a desktop client; Gajim does not do BOSH either. Removing it leaves one transport (TCP+TLS) in `jabber.c`, which the SM reconnect work (M10) needs |
 | `auth_cyrus.c` and every `HAVE_CYRUS_SASL` branch | ~0.7k | Optional dep plus `#ifdef` noise in `jabber.c`, `auth.c`, `jabber.h`. GSSAPI users keep prpl-jabber |
 | `auth_digest_md5.c` | ~0.3k | Obsoleted by RFC 6331; modern servers disable it |
+| `auth_scram.c`, `auth_scram.h` (v0.3) | ~0.7k | Replaced by `ext/sasl_scram.c` and `core/scram.c` (SCRAM-SHA-256, channel binding, stricter parsing; 7.22) |
 | `win32/`, `Makefile.*` | | Linux-only packaging (deb, rpm, source) |
 
-Kept: core stream, SASL PLAIN and SCRAM-SHA-1(-PLUS), roster, presence,
+Kept: core stream, SASL PLAIN, roster, presence,
 MUC, disco, caps, PEP (avatar, mood, tune, nick), vCard, ad-hoc commands,
 in-band registration, XHTML-IM, BoB smileys, attention, ping, blocking
 (XEP-0191), stream management (audited and fixed, see 7.8).
@@ -173,6 +174,9 @@ src/
     bookmarks_net.c     bookmark fetch, publish, retract (PEP and private XML)
     bookmarks_blist.c   bookmarks as PurpleChat nodes
     spam.c              XEP-0377 reports with XEP-0191 blocks: buddy menu, /spam
+    directtls.c         XEP-0368 SRV lookups and direct TLS connect (7.21)
+    csi.c               XEP-0352 client state indication (7.23)
+    sasl_scram.c        SASL SCRAM mechanisms, replaces auth_scram.c (7.22)
   core/                 NEW  pure logic: glib + xmlnode.h only, no purple core,
                              no connection, no UI. Unit tested.
     sid.c               XEP-0359 stanza-id (with by check) / origin-id
@@ -200,6 +204,10 @@ src/
     http_rx.c           receiver of one GET response (status, caps, end)
     inline_img.c        image link classifier, magic-byte and size sniffing
     styling.c           XEP-0393 parser: blocks, spans, escaping
+    srvmerge.c          XEP-0368 merge of direct TLS and STARTTLS SRV answers
+    csi.c               XEP-0352 what to send when (fresh vs resumed session)
+    scram.c             SCRAM-SHA-1/-SHA-256 client messages and checks
+    certbind.c          tls-server-end-point binding from the certificate DER
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
   tickmap.c             pure logic: tick states, glyphs, bounded LRU id map
   tickbuf.c             GtkTextBuffer only: marks, glyph insert, delete-range
@@ -257,6 +265,9 @@ typedef struct {
     void (*stream_closing)(JabberStream *js);  /* top of jabber_close() */
     void (*carbons_settled)(JabberStream *js); /* carbons enable answered */
     void (*buddy_menu)(JabberStream *js, PurpleBuddy *buddy, GList **menu);
+    gboolean (*connect)(JabberStream *js);     /* TRUE: module connects (7.21) */
+    void (*stream_features)(JabberStream *js, xmlnode *features); /* each one */
+    void (*presence_update)(JabberStream *js); /* status or idle may have changed */
 } X2Ext;
 ```
 
@@ -280,6 +291,23 @@ query anyway after 30 s.
 `jm->body`, after the inbound chain has run (so after corrections rewrote the
 text): the first module that returns a string wins, otherwise the text is
 escaped as before. The module owns the escaping of the text it is given.
+
+`connect` runs in `jabber_stream_connect()` when no connect server is
+configured and old-style SSL is off, so also for every XEP-0198 resumption
+attempt. The first module returning TRUE resolves and connects itself and
+hands the socket or TLS connection to `jabber_login_callback()` /
+`jabber_login_callback_ssl()` (no longer static); pending work lives in
+`js->srv_query_data`, `js->connect_data` or `js->gsc`, which the inherited
+close paths already cancel.
+
+`stream_features` runs at the top of `jabber_stream_features_parse()` for
+every `<stream:features/>`, before the inherited code (and the XEP-0198
+resumption branch) acts on it. `presence_update` runs in
+`jabber_presence_send()` after the presence went out (or was unchanged),
+which covers status changes, idle changes (`jabber_idle_set()`), the
+initial presence and the presence re-sent after a resumption; it never
+runs before the roster (the function returns early). Both serve XEP-0352
+(7.23).
 
 Call sites in upstream code (M1): `jabber_stream_new/free`, the disco chain
 in `disco.c` (server info, then a new own bare-JID `disco#info`, then roster),
@@ -380,15 +408,20 @@ Order of the inbound chain (registry order matters and is fixed):
    message in the queue is dropped: a message archived after the catch-up
    began but before the server ran the query comes both ways, and the live
    copy is shown as it came, never flagged delayed.
-4. `msgref`, `correction`, `upload`, `receipts`, `markers` (table order):
+4. `msgref`, `correction`, `upload`, `receipts`, `markers`, `spam`, `inlineimg`
+   (table order; the full table is carbons, receipts-answer, mam, msgref,
+   correct, upload, receipts, markers, migrate, spam, selfping, bookmarks,
+   directtls, csi, styling, inlineimg, and modules without an inbound hook
+   only need their slot):
    `msgref` consumes messages that only refer to another message (7.13) and
    rewrites replies; it must stay before `correction`, whose
    "corrected: " prefix would shift fallback ranges (7.15). Then rewrite
    corrections, consume pure control messages (`<received/>`,
-   `<displayed/>` without body).
-   Then `inlineimg` (last in the table, 7.19): never changes or consumes the
-   message; it only starts a background fetch for a message that all modules
-   before it let through, so the text is delivered as before.
+   `<displayed/>` without body). `spam` (7.18) only records the last message
+   per sender for a later report and never changes or consumes a message.
+   `inlineimg` (last in the table, 7.19) never changes or consumes the
+   message either; it only starts a background fetch for a message that all
+   modules before it let through, so the text is delivered as before.
 5. Deliver: `msgctx` calls the upstream handlers in `message.c` with the
    context. Where `message.c` turns the `<body/>` into HTML it asks the
    `body_html` hook (5): XEP-0393 styling (7.20) renders the text as it is
@@ -1524,6 +1557,147 @@ escaping and hostile inputs), `integration-styling` (rendered HTML through
 the harness' `html=` and `htmleq=` filters; `<unstyled/>`, XHTML-IM,
 correction, option off and the disco feature).
 
+### 7.21 Direct TLS via SRV (XEP-0368)
+
+`ext/directtls.c` implements the `connect` hook (5). It acts only when no
+connect server is configured, "Use old-style SSL" is off, libpurple has SSL
+support and the account option `direct_tls_srv` ("Use Direct TLS via SRV
+when available", default on) is set; otherwise the inherited
+`_xmpp-client._tcp` path runs unchanged.
+
+1. `_xmpps-client._tcp.<domain>`, then `_xmpp-client._tcp.<domain>`, with
+   `purple_srv_resolve_account()` (proxy and DNS-leak settings honoured).
+   The lookups run one after the other because the inherited close paths
+   cancel only `js->srv_query_data`.
+2. `core/srvmerge.c` merges both answers: each list stays in the
+   resolver's RFC 2782 order (priority, then weighted shuffle), the merge
+   interleaves by priority and puts direct TLS first on equal priority.
+   Targets `.`, empty, or port 0 are dropped.
+3. Targets are tried in order. Direct TLS: `purple_proxy_connect()` to the
+   SRV target, then `purple_ssl_connect_with_host_fd()` with
+   `js->certificate_CN`, which is the XMPP domain here. libpurple uses that
+   host for SNI (GnuTLS `gnutls_server_name_set`, NSS `SSL_SetURL`) and for
+   the certificate check (`tls_cached` verifier, subject name), so the
+   certificate must name the domain, never just the SRV target. STARTTLS:
+   the socket goes to `jabber_login_callback()` and the stream continues as
+   before (connection security option applies).
+4. A failed TCP connect or TLS handshake tries the next target. A rejected
+   certificate (`PURPLE_SSL_CERTIFICATE_INVALID`, user said no or the
+   verifier failed) stops at once with the usual SSL error. After the last
+   target, `<domain>:<port option>` is tried, as the inherited code does.
+   Then a connection error (or, while resuming, `jabber_stream_lost()`).
+
+XEP-0198 resumption attempts call `jabber_stream_connect()` and so take the
+same path; each attempt starts a fresh lookup. ALPN `xmpp-client` cannot be
+set through the libpurple 2 SSL API; servers do not require it.
+
+Downgrade: with "Use encryption if available" an attacker who blocks the
+direct TLS port and strips STARTTLS gets a plaintext stream, exactly as
+without XEP-0368. "Require encryption" (the default) refuses that.
+
+Test hook (`-DXMPP2_TEST_HOOKS=ON`): `XMPP2_TEST_SRV` replaces both SRV
+answers (`tls|tcp:HOST:PORT:PRIORITY:WEIGHT`, comma separated;
+`integration-directtls` against Prosody's `c2s_direct_tls_ports`).
+
+### 7.22 SASL SCRAM: SHA-256 and channel binding (RFC 7677, RFC 5929, XEP-0440)
+
+`ext/sasl_scram.c` provides `jabber_auth_get_scram_mechs()` (declared in
+the inherited `auth.h`, so `auth.c` is untouched) and replaces the
+inherited `auth_scram.c`. Four `JabberSaslMech` entries, priorities 53 to
+50, all above PLAIN (0): SCRAM-SHA-256-PLUS, SCRAM-SHA-1-PLUS,
+SCRAM-SHA-256, SCRAM-SHA-1. `auth.c` picks the highest one the server
+lists; their shared `start` then decides with what `auth.c` cannot know:
+
+- Can this connection bind? Only over TLS, and only if the peer
+  certificate yields a `tls-server-end-point` value (`core/certbind.c`:
+  hash of the DER with the signature algorithm's hash, SHA-256 for MD5 and
+  SHA-1; RSA PKCS#1 v1.5, ECDSA and DSA only, so RSA-PSS and EdDSA
+  certificates do not bind). libpurple 2 has no DER accessor: the
+  certificate is exported as PEM into a private temporary directory
+  (`purple_certificate_export()`), decoded, and accepted only if its
+  SHA-256 equals libpurple's fingerprint of the verified certificate.
+  `tls-unique` and `tls-exporter` need TLS internals libpurple 2 does not
+  expose.
+- Availability: `purple_ssl_get_peer_certificates()` returns no
+  certificate with libpurple's NSS plugin (Debian 13 and Ubuntu builds;
+  checked against libpurple 2.14.14: an empty list after a successful
+  handshake), so there `-PLUS` is never chosen and the flag is `n` or `y`
+  as below with "cannot bind". The GnuTLS plugin returns the chain. The
+  `tls_peers` certificate pool is no substitute: it keeps the first
+  certificate it stored and is not updated when the server's certificate
+  is renewed, so a binding computed from it would break the login after a
+  renewal.
+- Does the server offer `tls-server-end-point`? Only an XEP-0440
+  `<sasl-channel-binding xmlns='urn:xmpp:sasl-cb:0'/>` listing it counts;
+  a `-PLUS` mechanism without that list means `tls-unique` (RFC 5802) and
+  is not used.
+- A `-PLUS` mechanism is chosen only when both hold (GS2 header
+  `p=tls-server-end-point,,`). Otherwise the best plain SCRAM mechanism,
+  with GS2 flag `y` when we could bind but the server lists no `-PLUS` at
+  all (a server that does support binding then fails the login: stripped
+  `-PLUS` detected), else `n`. If the server lists only `-PLUS`
+  mechanisms we cannot use, PLAIN takes over (with its usual rules).
+
+`core/scram.c` builds and checks the messages. Usernames are SASLprep'ed
+(`jabber_saslprep()`) and escaped (`=3D`, `=2C`); the client nonce is 24
+bytes from `getentropy()`. The server-first-message must be `r`, `s`, `i`
+in that order, optionally followed by well-formed extensions; `m=` is
+refused, the nonce must start with ours and be longer, the salt must be
+strict, non-empty base64, the iteration count must be 4096 (RFC 7677
+minimum) to 1,000,000 (a hostile server must not freeze the UI with a
+huge count). The server signature is compared in constant time; a
+`<success/>` without a verified signature fails the login. A signature
+sent as a challenge is checked there and answered with an empty
+response; data repeated on the following `<success/>` is then ignored,
+a second challenge fails the login. The
+password copy, the salted password and every derived key are wiped
+(volatile writes) as soon as they are no longer needed; GLib's `GHmac`
+keeps its own key copy, which is freed without wiping.
+
+Limits of the downgrade protection: the `y` flag catches a man in the
+middle that strips every `-PLUS` mechanism, but one that rewrites the
+XEP-0440 list (drops `tls-server-end-point`, keeps `-PLUS`) makes us send
+`n`, which the server accepts; XEP-0440 has no integrity protection for the
+type list (XEP-0474 would add it). Such an attacker already needs a
+certificate the user accepted. Upstream `jabber_send_raw()` debug logging
+hides `<auth/>` but not `<response/>`, so a debug log contains the client
+proof (enough for an offline guess of a weak password, never the password
+itself), as it did before.
+
+Test server profiles: `sha1` (Prosody `password_hash = "SHA-256"`) and `cb`
+(no `tls_server_end_point_hash`); `integration-scram` covers SHA-1 and
+SHA-256 keys (with `-PLUS` when the SSL plugin exposes the certificate,
+else plain SCRAM with `n`), no `tls-server-end-point` offer, and a wrong
+password. The `-PLUS` path itself is covered by the unit tests and by a
+check that the NSS export of a certificate decodes to the DER whose
+SHA-256 equals libpurple's fingerprint.
+
+### 7.23 Client state indication (XEP-0352)
+
+`ext/csi.c`, account option `csi` ("Tell server when idle (save
+bandwidth)", default on). `stream_features` notes
+`<csi xmlns='urn:xmpp:csi:0'/>` (our server's post-auth features; once
+seen it stays set for the `JabberStream`). `presence_update` (5) runs on
+every status and idle change: the wanted state is inactive when the
+account is idle (`js->idle`, set by `jabber_idle_set()`) or its status
+primitive is away or extended away, else active (`core/csi.c`). Idle and
+away both mean nobody is at the screen; Pidgin's auto-away follows idle
+anyway. A message with a body still arrives at once on Prosody
+(`mod_csi_simple` holds only presence, chat states and similar noise).
+
+When to send: a new session starts active on the server, so nothing goes
+out until the user is idle or away; afterwards only changes. The state
+belongs to the session and survives XEP-0198 resumption, but we cannot
+know what the server kept, so after a resumption (the stream id changed
+since the last decision; `jabber_sm_resume_resumed()` calls
+`jabber_presence_send()`, which runs the hook) the wanted state is sent
+again; both elements are idempotent. A full reconnect is a new
+`JabberStream` and a new session. The elements are nonzas: sent with
+`jabber_send_raw()`, never counted or queued by stream management, and
+never sent before the roster (the hook only runs while connected).
+`integration-csi` checks the session state in Prosody through
+`prosodyctl shell` and the resumption path with `drop`.
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -1598,6 +1772,17 @@ correction, option off and the disco feature).
   the plaintext option is on, also across redirects (three at most); a
   size cap, a deadline and a pixel cap; magic bytes and header size checked
   before the image reaches the decoder; no URL or body in the logs.
+- SCRAM (7.22): server nonce must extend the client nonce; iteration
+  count 4096..1,000,000; unknown mandatory extensions and malformed or
+  reordered attributes refused; server signature compared in constant
+  time and required before `<success/>` is accepted; secrets wiped; `-PLUS`
+  only with a verified `tls-server-end-point` value, `y` flag when the
+  server lists no `-PLUS`.
+- CSI (7.23): the feature is taken only from our server's stream
+  features; nothing from contacts is involved.
+- Direct TLS (7.21): the TLS host (SNI and certificate check) is always the
+  XMPP domain, never an SRV target; a rejected certificate never falls back
+  to another target.
 
 ## 9. Persistent state
 

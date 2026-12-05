@@ -125,6 +125,39 @@ void cmd_pref(const char *cmd, char *arg)
 	continue_ok("pref", arg);
 }
 
+/* status available|away|extended_away|dnd [MESSAGE]: the account's
+ * status, as the status selector sets it (the prpl's set_status runs). */
+void cmd_status(const char *cmd, char *arg)
+{
+	const char *id = arg;
+	char *msg = split_word(arg);
+
+	if (!need_online("status"))
+		return;
+	if (purple_account_get_status_type(account, id) == NULL) {
+		fail_now("status", "unknown status id");
+		return;
+	}
+	if (*msg)
+		purple_account_set_status(account, id, TRUE, "message", msg, NULL);
+	else
+		purple_account_set_status(account, id, TRUE, NULL);
+	continue_ok("status", id);
+}
+
+/* idle SECS: idle for SECS seconds (0: not idle), as the idle tracker
+ * does it (the prpl's set_idle runs). */
+void cmd_idle(const char *cmd, char *arg)
+{
+	int secs = atoi(arg);
+
+	if (!need_online("idle"))
+		return;
+	purple_presence_set_idle(purple_account_get_presence(account), secs > 0,
+	                         secs > 0 ? time(NULL) - secs : 0);
+	continue_ok("idle", arg);
+}
+
 void cmd_buddy_add(const char *cmd, char *arg)
 {
 	PurpleBuddy *b;

@@ -39,6 +39,10 @@ x2_unit_test(selfping)
 x2_unit_test(bookmarks)
 x2_unit_test(mds_proto)
 x2_unit_test(spam_proto)
+x2_unit_test(srvmerge)
+x2_unit_test(scram)
+x2_unit_test(certbind)
+x2_unit_test(csi)
 
 # The X2Msg pipeline: real ext.c, msgctx.c and jutil.c against the module
 # table and stubs in test_msgctx.c.

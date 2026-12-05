@@ -5,7 +5,7 @@ pidfile = "/tmp/prosody.pid"
 log = { { levels = { min = "info" }, to = "console" } }
 
 -- Server profile: XMPP2_DISABLE is a comma list of features to switch off
--- (carbons, mam, upload); set via run.sh XMPP2_SERVER_PROFILE.
+-- (carbons, mam, upload, sha1, cb); set via run.sh XMPP2_SERVER_PROFILE.
 local disabled = {}
 for item in (Lua.os.getenv("XMPP2_DISABLE") or ""):gmatch("[^,]+") do
 	disabled[item] = true
@@ -32,9 +32,17 @@ plugin_paths = { "/usr/local/lib/prosody/modules" }
 modules_disabled = disabled.carbons and { "carbons" } or { }
 
 c2s_require_encryption = false
+-- XEP-0368: direct TLS c2s on 5223 (run.sh maps XMPP2_TEST_C2S_TLS_PORT)
+c2s_direct_tls_ports = { 5223 }
+-- XEP-0440 / RFC 5929: offer tls-server-end-point channel binding (SCRAM
+-- -PLUS) unless the profile disables "cb"
+tls_server_end_point_hash = (not disabled.cb) and "auto" or nil
 allow_unencrypted_plain_auth = true
 s2s_require_encryption = false
 authentication = "internal_hashed"
+-- Profile item "sha1": store SHA-256 SCRAM keys, so only SCRAM-SHA-256(-PLUS)
+-- is offered (RFC 7677)
+password_hash = disabled.sha1 and "SHA-256" or "SHA-1"
 allow_registration = false
 consider_bosh_secure = true
 

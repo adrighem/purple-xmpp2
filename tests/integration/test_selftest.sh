@@ -34,6 +34,10 @@ count pong-3 1
 focus bob@localhost
 logcount bob@localhost pong-1 1
 logcount bob@localhost ping-1 1
+status away be right back
+status available
+idle 60
+idle 0
 disconnect
 SCRIPT
 grep -q '^EV recv conv=bob@localhost[^ ]* who=bob@localhost/peer flags=0x2 mtime=[0-9]* names=RECV ctype=im pong-1$' "$H_OUT" ||

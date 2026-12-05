@@ -10,7 +10,8 @@ for the design and the milestone plan.
 Dependencies: CMake, a C compiler, Ninja (optional), pkg-config, and development
 files for libpurple 2.14, GLib, libxml2, and libidn. Google Talk extensions,
 Jingle, BOSH, Cyrus SASL, and DIGEST-MD5 were removed from
-the fork and are not built.
+the fork and are not built; the inherited SCRAM code (`auth_scram.c`) was
+replaced by `src/ext/sasl_scram.c` and `src/core/scram.c`.
 
 ```sh
 # Debian / Ubuntu (pidgin-dev only for the optional ticks plugin)

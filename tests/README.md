@@ -17,11 +17,15 @@ XEP-0377 (`urn:xmpp:reporting:1`); the custom profile `spam_reporting_stub`
 switches it off.
 
 Profiles: `XMPP2_SERVER_PROFILE=full|nocarbons|nomam|noupload` (or a custom
-comma list such as `carbons,mam`) switches features off; changing profile
+comma list such as `carbons,mam`) switches features off (custom items also
+`sha1`: SHA-256 SCRAM keys only, and `cb`: no `tls-server-end-point`
+channel binding); changing profile
 restarts the container. mod_offline is loaded, `max_archive_query_results`
 is 100 (matches the PLAN page size).
 
-Ports (loopback only): c2s `15222`, HTTP `15280`. Domain `localhost`, MUC
+Ports (loopback only): c2s `15222`, direct TLS c2s `15223` (XEP-0368,
+`c2s_direct_tls_ports`, `XMPP2_TEST_C2S_TLS_PORT`, default c2s port + 1),
+HTTP `15280`. Domain `localhost`, MUC
 `conference.localhost`, upload `upload.localhost`. Users `alice`, `bob`,
 `carol`, password `secret`. Override with `XMPP2_TEST_C2S_PORT`,
 `XMPP2_TEST_HTTP_PORT`, `XMPP2_TEST_PASSWORD`. Upload tests also use
@@ -53,6 +57,9 @@ default HTTP port + 1).
   synced= group= timeout=]` (saved chats of the buddy list, with Pidgin's
   `gtk-autojoin` flag),
   `action TEXT` (run a prpl action by label), `plugin-action ID TEXT` (run the
+  `status ID [MESSAGE]` (set the account status: available, away,
+  extended_away, dnd), `idle SECS` (idle as the idle tracker sets it, 0:
+  back), `action TEXT` (run a prpl action by label), `plugin-action ID TEXT` (run the
   action of a standard plugin, as Tools > Plugin Actions does), `answer N`/`no-request`
   (`purple_request_action()` has a recording UI: the script presses a
   button), `remove-account` (delete the account as the Accounts dialog
@@ -135,6 +142,22 @@ default HTTP port + 1).
   loads `mod_bookmarks` (XEP-0402 with `urn:xmpp:bookmarks:1#compat`); the
   legacy test runs with `XMPP2_SERVER_PROFILE=pep,bookmarks` (private XML
   storage only).
+- `test_directtls.sh` (PLAN M14.12) clears the connect server
+  (`--pref s:connect_server=`) so the XEP-0368 module resolves, and feeds
+  it SRV answers through the `XMPP2_TEST_SRV` hook
+  (`tls|tcp:HOST:PORT:PRIORITY:WEIGHT,...`, needs `-DXMPP2_TEST_HOOKS=ON`):
+  direct TLS preferred, fallback after a dead port and after a failed
+  handshake, certificate checked against the domain, option off, and a
+  XEP-0198 resumption after `drop` (port option set to the direct TLS port).
+- `test_scram.sh` (PLAN M14.13) restarts the server with the profiles
+  `sha1` and `sha1,cb` and checks the chosen SASL mechanism and GS2 flag
+  (`xmpp2-sasl` debug lines) and the verified server signature. Whether
+  `-PLUS` is expected depends on the first login's "can bind" line (the
+  NSS SSL plugin exposes no peer certificate).
+- `test_csi.sh` (PLAN M14.14) drives `status` and `idle`, follows the
+  `xmpp2-csi` debug lines (harness `--debug` in the background) and reads
+  the session's CSI state from Prosody with `prosodyctl shell`; `drop`
+  checks the re-sent state after a resumption.
 - `test_ticks.sh` (PLAN M13) runs a real Pidgin under xvfb-run with
   `pidgin-xmpp2-ticks.so` (`TICKS_SO`) and an alice account in a scratch
   profile; the plugin's test hook (`XMPP2_TICKS_TEST_PEER`, needs

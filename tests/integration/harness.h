@@ -123,6 +123,8 @@ void cmd_quit(const char *cmd, char *arg);
 void cmd_remove_account(const char *cmd, char *arg);
 void cmd_pref(const char *cmd, char *arg);
 void cmd_buddy_add(const char *cmd, char *arg);
+void cmd_status(const char *cmd, char *arg);
+void cmd_idle(const char *cmd, char *arg);
 void cmd_expect_account(const char *cmd, char *arg);
 void cmd_action(const char *cmd, char *arg);
 void cmd_menu(const char *cmd, char *arg);
