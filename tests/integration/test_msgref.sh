@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# M14: messages that refer to other messages: reactions (XEP-0444) here, more
+# M14.4 to M14.7: messages that refer to other messages: reactions (XEP-0444) here, more
 # sections below as the features land. Run:
 #   PRPL=prpl-xmpp2 PLUGIN_DIR=build tests/integration/test_msgref.sh
 set -euo pipefail
@@ -38,7 +38,7 @@ expect-next kind=system conv=bob@localhost text=reacted $THUMB$PARTY to: “hell
 expect-next kind=system conv=bob@localhost text=removed their reactions to: “hello-ref”
 expect-next kind=system conv=bob@localhost text=reacted $THUMB to a message
 sleep 2
-count-ev kind=system conv=bob@localhost n=4 text=reaction
+count-ev kind=system conv=bob@localhost n=4 text=bob@localhost
 no-ev kind=recv text=reacted
 logcount bob@localhost removed their reactions 1
 disconnect

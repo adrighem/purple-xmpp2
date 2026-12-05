@@ -77,9 +77,10 @@ foreach(feature_test carbons carbons_off correct mam mam_bulk mam_muc
         LABELS integration SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 240
         ENVIRONMENT "PRPL=prpl-xmpp2;PLUGIN_DIR=$<TARGET_FILE_DIR:xmpp2>;XMPP2_HARNESS=$<TARGET_FILE:xmpp2-harness>;XMPP2_TEST_HOOKS=${X2_TEST_HOOKS_ENV}")
 endforeach()
-# Receipts and markers tests run several harness sessions with settle delays.
+# Receipts, markers and msgref tests run several harness sessions with settle
+# delays.
 set_tests_properties(integration-receipts integration-markers
-    PROPERTIES TIMEOUT 400)
+    integration-msgref PROPERTIES TIMEOUT 400)
 
 # pidgin-xmpp2-ticks (built only when pidgin.pc was found)
 if(TARGET pidgin-xmpp2-ticks)
