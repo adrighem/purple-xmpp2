@@ -28,7 +28,7 @@ or `have` (inherited, kept).
 | Client state indication | 0352 | no | yes | later (cheap: Pidgin idle/away) |
 | Direct TLS via SRV | 0368 | old-SSL option only | yes | later |
 | SCRAM-SHA-256, SASL2, FAST | RFC 7677, 0388, 0484 | SCRAM-SHA-1 only | SHA-256 yes | later (SHA-256 is cheap) |
-| Message styling | 0393 | no (XHTML-IM instead) | yes | later |
+| Message styling | 0393 | no (XHTML-IM instead) | yes | done (v0.3: receiving, directives kept visible; sending stays XHTML-IM) |
 | Avatars (PEP, vCard) | 0084, 0153 | yes | yes | have |
 | MUC | 0045 | yes | yes | have |
 | Entity caps | 0115 | yes | yes | have |

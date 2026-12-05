@@ -156,6 +156,7 @@ src/
     correct_cmd.c       /correct command
     upload.c            XEP-0363 (PurpleXfer glue)
     inlineimg.c         inline images from shared links (policy, queue, show)
+    styling.c           XEP-0393 body_html hook, option, disco feature
     httpget.c           bounded HTTP GET over libpurple TLS (used by inlineimg)
     migrate.c           clone prpl-jabber accounts
   core/                 NEW  pure logic: glib + xmlnode.h only, no purple core,
@@ -175,6 +176,7 @@ src/
     http_get.c          GET request, response head, chunked body, redirects
     http_rx.c           receiver of one GET response (status, caps, end)
     inline_img.c        image link classifier, magic-byte and size sniffing
+    styling.c           XEP-0393 parser: blocks, spans, escaping
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
   tickmap.c             pure logic: tick states, glyphs, bounded LRU id map
   tickbuf.c             GtkTextBuffer only: marks, glyph insert, delete-range
@@ -356,7 +358,10 @@ Order of the inbound chain (registry order matters and is fixed):
    message; it only starts a background fetch for a message that all modules
    before it let through, so the text is delivered as before.
 5. Deliver: `msgctx` calls the upstream handlers in `message.c` with the
-   context. `dir=OUT` writes into the IM conversation for `peer` with
+   context. Where `message.c` turns the `<body/>` into HTML it asks the
+   `body_html` hook (5): XEP-0393 styling (7.11) renders the text as it is
+   after the chain above, so a correction's "corrected: " prefix is already in
+   it. `dir=OUT` writes into the IM conversation for `peer` with
    `PURPLE_MESSAGE_SEND | PURPLE_MESSAGE_REMOTE_SEND`; `dir=IN` keeps the
    existing `serv_got_im`/`serv_got_chat_in` path with `ts` and
    `PURPLE_MESSAGE_DELAYED` when `delayed`. Chat states are ignored unless
@@ -972,9 +977,9 @@ Implemented in `core/inline_img.c` (which messages are an image link, magic
 bytes, pixel size), `core/http_get.c` (request, response head, chunked body,
 redirect rules) and `core/http_rx.c` (the receiver that decides about status,
 redirects, type, caps and the end of a response); all pure and unit tested,
-the receiver with responses fed in odd pieces, `ext/httpget.c` (the GET
-client: sockets and timer around the receiver) and `ext/inlineimg.c` (policy,
-queue, display, account options).
+the receiver with responses fed in odd pieces,
+`ext/httpget.c` (the GET client: sockets and timer around the receiver) and
+`ext/inlineimg.c` (policy, queue, display, account options).
 
 What counts: the trimmed body is exactly one link, without any other text
 or white space, and if the message carries a `jabber:x:oob` `<url/>` it is
@@ -1060,6 +1065,83 @@ contact in your roster, or from you). Tests: `unit-inline_img`,
 https: contact, stranger, fake image, size cap, own message from another
 device, MAM catch-up with the queue, rooms, sign-off with fetches running).
 
+### 7.11 Message styling (XEP-0393), receiving
+
+Implemented in `core/styling.c` (the parser, pure, unit tested) and
+`ext/styling.c` (the `body_html` hook, option and disco feature). It is not
+an inbound-chain module: `message.c` asks the `body_html` hook when it turns
+the `<body/>` of a delivered message into `jm->body` (5), so the text is the
+one that is shown, after the whole chain ran (a correction has put its
+"corrected: " prefix into it; the styling sees `corrected: *fixed*` and the
+span after the blank is styled). With nothing to style the parser returns
+NULL and `message.c` escapes the text exactly as before: a plain message
+never goes through this code path's output.
+
+Rules (XEP-0393 section 6): blocks first. A line that starts with three
+graves opens a preformatted block that ends at a line of exactly three
+graves or at the end of the parent block (the end of the enclosing
+quotation, or of the message); nothing inside is styled. A run of lines
+starting with `>` is a quotation: one `>` and one following blank (space or
+tab) are removed from each line and the rest is parsed as blocks again, up to
+8 levels (deeper `>` stay text). Every other line is plain text with spans.
+A span is `*strong*`, `_emphasis_`, `~strike~` or a preformatted span in
+graves. Its opener is at the start of the line (or of the enclosing span), after
+white space (any Unicode White_Space or category Z, including NBSP and the
+ideographic space), or after an opener of another kind (`*_x_*`); it is not
+followed by white space and not by itself (`**` is no span); its closer is
+the first same directive that is not preceded by white space, with text in
+between (and may be followed by anything: `*strong*plain*`). Matching is
+lazy, spans never cross a line, the same kind is never nested in itself
+(`*a *b* c*` is one span `*a *b*`), different kinds nest (`*_x_*`), and
+inside a preformatted span nothing is styled. A closing directive inside a
+preformatted span or inside a link does not close an outer span, except that
+a link may end in the directive (`_see https://example.org/x_`). Links (any
+`scheme://` token, `xmpp:`, `mailto:`, `tel:`, `sip:`) at the start of a word
+are never styled inside, so `https://example.org/a_b_c` is left alone.
+Unmatched directives are plain text.
+
+Output: libpurple's HTML subset. `*` is `<b>`, `_` `<i>`, `~` `<s>`, graves
+and blocks `<font face="monospace">`, a quotation is gray (`#808080`) text
+with its `&gt; ` marker. Lines are joined with `<br>`; every output line is
+balanced markup of its own, so quotes and blocks nest without bookkeeping.
+Decision: the directive characters stay visible, inside the tag of the text
+they style (`<b>*strong*</b>`): XEP-0393 section 8 recommends it, it keeps the
+text copyable as the sender typed it, and a mis-parse never hides a
+character. The `>` of a quotation is shown with one space after it (a
+line `>x` shows `> x`). Pidgin's `gtkimhtml` has no block quote, hence gray
+text and the marker.
+
+Security: the only markup in the result is the fixed tags above; every
+character of the body goes through escaping of `&`, `<`, `>` and `"`
+(an entity in the body is text: `&amp;` shows as `&amp;`, never decoded), in
+spans, code, preformatted lines, quotations and links alike. Invalid UTF-8,
+an empty body and bodies over 64 KiB are not styled (NULL), and the work is
+bounded for every input: a closer search that failed is remembered per
+kind, so text full of openers that never close stays linear, and
+quotation depth, span nesting (four kinds) and recursion are bounded.
+
+Not styled: messages of type `error` and `headline`; messages with
+`<unstyled xmlns='urn:xmpp:styling:0'/>` (the sender says the text only
+looks like styling, as with `> _ <`); messages with an XHTML-IM `<html/>`
+(its own formatting is shown, the plain body is the fallback); everything when
+the account option `message_styling` (default on) is off. Disco: the feature
+`urn:xmpp:styling:0` is advertised (the XEP says receivers MUST) while the
+option is on, through the per-stream enabled callback of
+`jabber_add_feature()`, so it changes the entity capabilities hash only when
+the option is changed. Sending is unchanged: Pidgin's formatting buttons still
+go out as XHTML-IM (`message.c`), and no styling directives are added to or
+removed from what the user types; a user may type `*bold*` and receivers that
+support styling show it, Pidgin's own display of the sent line is plain.
+
+Known limits: only the receiving side; no `<unstyled/>` on send (a message
+like `> _ <` is shown by a styling client as a quotation); a received
+quotation is gray text, not an indented block; a line with directives never
+becomes a link or a mention. Tests: `unit-styling` (the XEP examples,
+nesting, code, blocks, quotations, links with underscores, emoji, NBSP,
+escaping and hostile inputs), `integration-styling` (rendered HTML through
+the harness' `html=` and `htmleq=` filters; `<unstyled/>`, XHTML-IM,
+correction, option off and the disco feature).
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -1083,6 +1165,10 @@ device, MAM catch-up with the queue, rooms, sign-off with fetches running).
 - Receipts only to roster contacts with subscription, never for MAM/carbons.
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.
+- Styling (7.11): the body text is escaped character by character, the
+  only markup is fixed tags; `<unstyled/>`, XHTML-IM, `error` and
+  `headline` messages are not styled; input is bounded (64 KiB, depth 8,
+  linear scans).
 - Inline images (7.10): fetch only for contacts in the roster and our own
   messages (rooms by option, default off); the body must be exactly the
   one link (and equal to the OOB url if there is one); https only unless

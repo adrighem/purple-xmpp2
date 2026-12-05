@@ -20,6 +20,7 @@
 typedef struct {
 	const char *kind;     /* static string */
 	char *conv, *who, *text;
+	char *html;           /* the message as libpurple got it (markup kept) */
 	guint flags;
 	time_t mtime;
 	gboolean chat;
@@ -30,7 +31,7 @@ typedef struct {
 } Dbg;
 
 typedef struct {
-	char *kind, *conv, *who, *ctype, *cat, *text, *texteq;
+	char *kind, *conv, *who, *ctype, *cat, *text, *texteq, *html, *htmleq;
 	guint flag_req, flag_no;
 	time_t mt_epoch;
 	int mt_secs;

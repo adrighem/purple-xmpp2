@@ -66,6 +66,7 @@ set(XMPP2_SOURCES
     src/ext/migrate_clone.c
     src/ext/msgctx.c
     src/ext/statefile.c
+    src/ext/styling.c
     src/ext/upload.c
     src/ext/upload_put.c
     src/ext/upload_xfer.c
@@ -117,6 +118,7 @@ add_library(x2core STATIC
     src/core/smresume.c
     src/core/smstate.c
     src/core/store.c
+    src/core/styling.c
     src/core/upload_http.c
     src/core/upload_proto.c)
 set_target_properties(x2core PROPERTIES

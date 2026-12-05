@@ -507,6 +507,29 @@ Acceptance:
 - Account options `inline_images` (on), `inline_images_rooms` (off),
   `inline_images_max_kib` (5120).
 
+## M14.2: message styling (XEP-0393), receiving (v0.3, done)
+
+Design in ARCHITECTURE 7.11. Strong (`*`), emphasis (`_`), strike through
+(`~`), preformatted spans and blocks (graves) and quotations (`>`) in received
+messages show as bold, italic, strike through, monospace and gray quoted text;
+the directive characters stay visible.
+
+Acceptance:
+- The examples of the XEP render as specified and the invalid ones stay plain,
+  including nesting, lazy matching, white space rules (Unicode), code spans
+  that disable styling, blocks ended by the end of the parent block and nested
+  quotations (`unit-styling`).
+- A body without styling is shown exactly as before (the parser returns
+  nothing and the text is escaped by `message.c`); a body with markup
+  characters is escaped once, never twice, never as markup
+  (`unit-styling`, `integration-styling`).
+- `<unstyled/>`, XHTML-IM, error and headline messages are not styled; a
+  correction is styled after its "corrected: " prefix; links with underscores
+  stay intact (`integration-styling`).
+- Account option `message_styling` (on); the feature `urn:xmpp:styling:0` is
+  advertised exactly while it is on.
+- Sending is unchanged (XHTML-IM from Pidgin's formatting).
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

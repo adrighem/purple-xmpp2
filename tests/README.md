@@ -87,6 +87,11 @@ default HTTP port + 1).
   and `test_upload_https.sh` (Prosody with https upload URLs). The harness
   prints `EV xfer-progress` lines and `xfer-cancel-at BYTES [cancel|
   disconnect|remove]` acts mid-transfer (`tests/integration/harness_cmds_xfer.c`).
+- `test_styling.sh` (PLAN M14.2): peer messages with markup, checked as
+  libpurple HTML with the harness' `html=` and `htmleq=` filters (the `EV`
+  lines and `text=` have the markup stripped; both keys take the rest of the
+  line like `text=`); `<unstyled/>`, XHTML-IM, correction, the account option
+  and the disco feature.
 - `test_inline_images.sh` (PLAN M14.1): peers upload pictures to Prosody
   (https URLs, `XMPP2_UPLOAD_HTTPS=1`, which `peer.py upload` accepts with the
   self-signed certificate and exposes as `${url}`), the harness checks the

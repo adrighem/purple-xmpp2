@@ -8,9 +8,9 @@
  * add its source to CMakeLists.txt, and append an extern declaration and one
  * table entry below.  The table order is the order of the inbound chain
  * (ARCHITECTURE 6): carbons, receipts-answer, mam, correction, upload,
- * receipts, markers, inlineimg (last: it must only see messages that will be
- * delivered, ARCHITECTURE 7.10).  receipts-answer must stay before mam (see
- * receipts.c).  Per-stream
+ * receipts, markers, styling (no inbound hook), inlineimg (last: it must
+ * only see messages that will be delivered, ARCHITECTURE 7.10).
+ * receipts-answer must stay before mam (see receipts.c).  Per-stream
  * module state goes through x2_ext_get_priv(), not through shared headers.
  */
 #include "xmpp2_internal.h"
@@ -34,6 +34,7 @@ extern const X2Ext x2_ext_receipts;
 extern const X2Ext x2_ext_receipts_answer;
 extern const X2Ext x2_ext_markers;
 extern const X2Ext x2_ext_migrate;
+extern const X2Ext x2_ext_styling;
 extern const X2Ext x2_ext_inlineimg;
 /* ... one line per module */
 
@@ -46,6 +47,7 @@ static const X2Ext *const x2_exts[] = {
 	&x2_ext_receipts,
 	&x2_ext_markers,
 	&x2_ext_migrate,
+	&x2_ext_styling,
 	&x2_ext_inlineimg,
 	/* ... */
 	NULL
