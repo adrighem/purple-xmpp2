@@ -111,9 +111,10 @@ features we keep):
 | `bosh.c` (XEP-0124/0206) | ~1.1k | Niche for a desktop client; Gajim does not do BOSH either. Removing it leaves one transport (TCP+TLS) in `jabber.c`, which the SM reconnect work (M10) needs |
 | `auth_cyrus.c` and every `HAVE_CYRUS_SASL` branch | ~0.7k | Optional dep plus `#ifdef` noise in `jabber.c`, `auth.c`, `jabber.h`. GSSAPI users keep prpl-jabber |
 | `auth_digest_md5.c` | ~0.3k | Obsoleted by RFC 6331; modern servers disable it |
+| `auth_scram.c`, `auth_scram.h` (v0.3) | ~0.7k | Replaced by `ext/sasl_scram.c` and `core/scram.c` (SCRAM-SHA-256, channel binding, stricter parsing; 7.11) |
 | `win32/`, `Makefile.*` | | Linux-only packaging (deb, rpm, source) |
 
-Kept: core stream, SASL PLAIN and SCRAM-SHA-1(-PLUS), roster, presence,
+Kept: core stream, SASL PLAIN, roster, presence,
 MUC, disco, caps, PEP (avatar, mood, tune, nick), vCard, ad-hoc commands,
 in-band registration, XHTML-IM, BoB smileys, attention, ping, blocking
 (XEP-0191), stream management (audited and fixed, see 7.8).
