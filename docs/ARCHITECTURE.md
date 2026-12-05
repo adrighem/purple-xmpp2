@@ -1378,7 +1378,9 @@ prpl to clear the unread state of a conversation, so a `displayed` item
 published by another device cannot mark anything read in Pidgin.
 
 State: per conversation (bare contact JID, bare room JID, never a MUC
-private message), the newest message with a body and a trusted stanza-id
+private message: `x2_mds_note()` skips senders with a resource and
+`x2_mds_focused()` ignores a conversation named `room/nick` of a joined room,
+whose bare JID is the room), the newest message with a body and a trusted stanza-id
 (7.3) by `ts`, plus the archive that stamped it and what was last published;
 at most 256 conversations, least recently updated dropped. `markers_inbound`
 calls `x2_mds_note()` for every message (live, carbon, MAM, rooms), before
@@ -1869,8 +1871,9 @@ never sent before the roster (the hook only runs while connected).
   Nothing from a bookmark reaches a conversation.  A chat is only removed on
   a retraction or at the first fetch if it carries `xmpp2-bookmark`.
 - MDS: only stanza-ids that passed the trust rule of 7.3 are published, never
-  a foreign `@id`; the item id is the bare JID of a conversation, never a MUC
-  private message's full JID; publication needs the capability seen in our own
+  a foreign `@id`; the item id is the bare JID of a conversation, and a MUC
+  private message conversation publishes nothing (it would mark the room's
+  last message as displayed); publication needs the capability seen in our own
   account's disco#info; nothing is read from the node (no incoming half), so
   no remote device can change local state.
 - Spam reports: only on explicit user confirmation, never automatic; only to

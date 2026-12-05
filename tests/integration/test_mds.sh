@@ -119,3 +119,21 @@ no-debug timeout=1 cat=xmpp2-mds text=published displayed conv=bob@localhost
 disconnect
 SCRIPT
 pass "no publication with the account option off"
+
+# 5. Focusing the conversation of a private message to a room occupant
+# (room/nick) publishes nothing: its bare JID is the room, whose last message
+# would be marked as displayed.
+peer_bg "$WORK/carol5.log" carol --stay 40 --do "join $ROOM carol5" \
+	--do "sleep 9" --do "groupsend $ROOM r5" \
+	--do "send $ROOM/alice5 pm-in-room"
+run_harness alice --debug <<SCRIPT
+connect 30
+join $ROOM alice5
+expect-ev timeout=25 kind=recv ctype=chat text=r5
+expect-ev timeout=25 kind=recv text=pm-in-room
+focus $ROOM/carol5
+sleep 2
+no-debug timeout=1 cat=xmpp2-mds text=published displayed conv=$ROOM
+disconnect
+SCRIPT
+pass "focusing a room private message conversation publishes nothing"

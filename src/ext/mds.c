@@ -18,6 +18,7 @@
 
 #include "core/mds_proto.h"
 #include "ext/mds.h"
+#include "chat.h"
 #include "jutil.h"
 
 #define LOG "xmpp2-mds"
@@ -169,6 +170,18 @@ publish_result_cb(JabberStream *js, const char *from, JabberIqType type,
 	mds->failed = TRUE;
 }
 
+/* A conversation named room@service/nick of a room we have joined */
+static gboolean
+is_room_pm(JabberStream *js, const char *name)
+{
+	JabberID *id = jabber_id_new(name);
+	gboolean pm = id != NULL && id->node != NULL && id->resource != NULL &&
+	              jabber_chat_find(js, id->node, id->domain) != NULL;
+
+	jabber_id_free(id);
+	return pm;
+}
+
 void
 x2_mds_focused(JabberStream *js, const char *name)
 {
@@ -182,6 +195,11 @@ x2_mds_focused(JabberStream *js, const char *name)
 
 	if (mds == NULL || !mds->capable || mds->failed ||
 	    !purple_account_get_bool(account, X2_PREF_MDS, TRUE))
+		return;
+
+	/* A private message to a room occupant (room@service/nick) is not the
+	 * room: its bare JID would publish the room's last message as displayed */
+	if (is_room_pm(js, name))
 		return;
 
 	bare = jabber_get_bare_jid(name);
