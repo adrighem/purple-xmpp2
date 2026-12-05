@@ -9,6 +9,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 NAME="${XMPP2_TEST_CONTAINER:-xmpp2-test-prosody}"
 IMAGE="localhost/xmpp2-test-prosody"
 C2S_PORT="${XMPP2_TEST_C2S_PORT:-15222}"
+# XEP-0368 direct TLS c2s (Prosody c2s_direct_tls_ports)
+C2S_TLS_PORT="${XMPP2_TEST_C2S_TLS_PORT:-$((C2S_PORT + 1))}"
 HTTP_PORT="${XMPP2_TEST_HTTP_PORT:-15280}"
 HTTPS_PORT="${XMPP2_TEST_HTTPS_PORT:-$((HTTP_PORT + 1))}"
 UPLOAD_LIMIT="${XMPP2_UPLOAD_LIMIT:-}"
@@ -70,6 +72,7 @@ start() {
 		--label "xmpp2.profile=${PROFILE}/${UPLOAD_LIMIT}/${UPLOAD_HTTPS}" \
 		-e "XMPP2_DISABLE=${DISABLE}" -e "XMPP2_HTTP_PORT=${HTTP_PORT}" \
 		-p "127.0.0.1:${C2S_PORT}:5222" \
+		-p "127.0.0.1:${C2S_TLS_PORT}:5223" \
 		-p "127.0.0.1:${HTTP_PORT}:5280" \
 		"${extra[@]}" \
 		"$IMAGE" >/dev/null
@@ -91,6 +94,7 @@ info() {
 	echo "XMPP_HOST=localhost"
 	echo "XMPP_DOMAIN=localhost"
 	echo "XMPP_C2S_PORT=${C2S_PORT}"
+	echo "XMPP_C2S_TLS_PORT=${C2S_TLS_PORT}"
 	echo "XMPP_HTTP_PORT=${HTTP_PORT}"
 	echo "XMPP_HTTPS_PORT=${HTTPS_PORT}"
 	echo "XMPP_MUC=conference.localhost"

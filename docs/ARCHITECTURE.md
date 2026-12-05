@@ -156,6 +156,7 @@ src/
     correct_cmd.c       /correct command
     upload.c            XEP-0363 (PurpleXfer glue)
     migrate.c           clone prpl-jabber accounts
+    directtls.c         XEP-0368 SRV lookups and direct TLS connect (7.10)
   core/                 NEW  pure logic: glib + xmlnode.h only, no purple core,
                              no connection, no UI. Unit tested.
     sid.c               XEP-0359 stanza-id (with by check) / origin-id
@@ -170,6 +171,7 @@ src/
     replace_parse.c     correction element parse/build, sender identity, marker
     corrlog.c           bounded (conversation, id) -> author log, last sent id
     upload_proto.c      slot request/response, HTTP PUT request, status line
+    srvmerge.c          XEP-0368 merge of direct TLS and STARTTLS SRV answers
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
   tickmap.c             pure logic: tick states, glyphs, bounded LRU id map
   tickbuf.c             GtkTextBuffer only: marks, glyph insert, delete-range
@@ -960,6 +962,48 @@ the view was rebuilt; a contact that answers without the request caps
 a test hook (`XMPP2_TEST_HOOKS`, `XMPP2_TICKS_TEST_PEER`) sends a line and
 logs the view's text after each update.
 
+### 7.10 Direct TLS via SRV (XEP-0368)
+
+`ext/directtls.c` implements the `connect` hook (5). It acts only when no
+connect server is configured, "Use old-style SSL" is off, libpurple has SSL
+support and the account option `direct_tls_srv` ("Use Direct TLS via SRV
+when available", default on) is set; otherwise the inherited
+`_xmpp-client._tcp` path runs unchanged.
+
+1. `_xmpps-client._tcp.<domain>`, then `_xmpp-client._tcp.<domain>`, with
+   `purple_srv_resolve_account()` (proxy and DNS-leak settings honoured).
+   The lookups run one after the other because the inherited close paths
+   cancel only `js->srv_query_data`.
+2. `core/srvmerge.c` merges both answers: each list stays in the
+   resolver's RFC 2782 order (priority, then weighted shuffle), the merge
+   interleaves by priority and puts direct TLS first on equal priority.
+   Targets `.`, empty, or port 0 are dropped.
+3. Targets are tried in order. Direct TLS: `purple_proxy_connect()` to the
+   SRV target, then `purple_ssl_connect_with_host_fd()` with
+   `js->certificate_CN`, which is the XMPP domain here. libpurple uses that
+   host for SNI (GnuTLS `gnutls_server_name_set`, NSS `SSL_SetURL`) and for
+   the certificate check (`tls_cached` verifier, subject name), so the
+   certificate must name the domain, never just the SRV target. STARTTLS:
+   the socket goes to `jabber_login_callback()` and the stream continues as
+   before (connection security option applies).
+4. A failed TCP connect or TLS handshake tries the next target. A rejected
+   certificate (`PURPLE_SSL_CERTIFICATE_INVALID`, user said no or the
+   verifier failed) stops at once with the usual SSL error. After the last
+   target, `<domain>:<port option>` is tried, as the inherited code does.
+   Then a connection error (or, while resuming, `jabber_stream_lost()`).
+
+XEP-0198 resumption attempts call `jabber_stream_connect()` and so take the
+same path; each attempt starts a fresh lookup. ALPN `xmpp-client` cannot be
+set through the libpurple 2 SSL API; servers do not require it.
+
+Downgrade: with "Use encryption if available" an attacker who blocks the
+direct TLS port and strips STARTTLS gets a plaintext stream, exactly as
+without XEP-0368. "Require encryption" (the default) refuses that.
+
+Test hook (`-DXMPP2_TEST_HOOKS=ON`): `XMPP2_TEST_SRV` replaces both SRV
+answers (`tls|tcp:HOST:PORT:PRIORITY:WEIGHT`, comma separated;
+`integration-directtls` against Prosody's `c2s_direct_tls_ports`).
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -983,6 +1027,9 @@ logs the view's text after each update.
 - Receipts only to roster contacts with subscription, never for MAM/carbons.
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.
+- Direct TLS (7.10): the TLS host (SNI and certificate check) is always the
+  XMPP domain, never an SRV target; a rejected certificate never falls back
+  to another target.
 
 ## 9. Persistent state
 

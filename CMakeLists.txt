@@ -54,6 +54,7 @@ set(XMPP2_SOURCES
     src/ext/carbons.c
     src/ext/correct.c
     src/ext/correct_cmd.c
+    src/ext/directtls.c
     src/ext/ext.c
     src/ext/mam.c
     src/ext/mam_sync.c
@@ -111,6 +112,7 @@ add_library(x2core STATIC
     src/core/sid.c
     src/core/smresume.c
     src/core/smstate.c
+    src/core/srvmerge.c
     src/core/store.c
     src/core/upload_http.c
     src/core/upload_proto.c)

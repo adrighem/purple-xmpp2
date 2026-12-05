@@ -482,6 +482,24 @@ Acceptance:
   `pidgin` and the same `purple-xmpp2` version; `purple-xmpp2` itself has no
   GTK dependency.
 
+## M14.1: Direct TLS via SRV (XEP-0368) (done)
+
+`ext/directtls.c` (connect hook) and `core/srvmerge.c`; design in
+ARCHITECTURE 7.10. Account option `direct_tls_srv` (default on).
+
+Acceptance:
+- Without a connect server, `_xmpps-client._tcp` and `_xmpp-client._tcp`
+  are both resolved and tried in merged priority order, direct TLS first on
+  a tie (`unit-srvmerge`, `integration-directtls` case 1).
+- A dead target or a failed TLS handshake moves on to the next target
+  (`integration-directtls` cases 2 and 3); a rejected certificate stops.
+- SNI and certificate check use the XMPP domain, not the SRV target
+  (case 4: target given as an address).
+- Option off, connect server set, or old-style SSL: inherited path
+  unchanged (case 5; every other integration test sets a connect server).
+- XEP-0198 resumption reconnects through the same target logic (case 6:
+  `drop` on the direct TLS socket, resumed over direct TLS).
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

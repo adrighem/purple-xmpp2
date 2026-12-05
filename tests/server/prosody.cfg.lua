@@ -31,6 +31,8 @@ modules_enabled = without({
 modules_disabled = disabled.carbons and { "carbons" } or { }
 
 c2s_require_encryption = false
+-- XEP-0368: direct TLS c2s on 5223 (run.sh maps XMPP2_TEST_C2S_TLS_PORT)
+c2s_direct_tls_ports = { 5223 }
 allow_unencrypted_plain_auth = true
 s2s_require_encryption = false
 authentication = "internal_hashed"

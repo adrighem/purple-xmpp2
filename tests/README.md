@@ -17,7 +17,9 @@ comma list such as `carbons,mam`) switches features off; changing profile
 restarts the container. mod_offline is loaded, `max_archive_query_results`
 is 100 (matches the PLAN page size).
 
-Ports (loopback only): c2s `15222`, HTTP `15280`. Domain `localhost`, MUC
+Ports (loopback only): c2s `15222`, direct TLS c2s `15223` (XEP-0368,
+`c2s_direct_tls_ports`, `XMPP2_TEST_C2S_TLS_PORT`, default c2s port + 1),
+HTTP `15280`. Domain `localhost`, MUC
 `conference.localhost`, upload `upload.localhost`. Users `alice`, `bob`,
 `carol`, password `secret`. Override with `XMPP2_TEST_C2S_PORT`,
 `XMPP2_TEST_HTTP_PORT`, `XMPP2_TEST_PASSWORD`. Upload tests also use
@@ -102,6 +104,13 @@ default HTTP port + 1).
   `test_mam_muc_bulk.sh` and `test_mam_muc_legacy.sh` (profile `nomam`)
   cover room history (PLAN M4); the state file's `[archive <room>]`
   section holds the room cursor.
+- `test_directtls.sh` (PLAN M14.1) clears the connect server
+  (`--pref s:connect_server=`) so the XEP-0368 module resolves, and feeds
+  it SRV answers through the `XMPP2_TEST_SRV` hook
+  (`tls|tcp:HOST:PORT:PRIORITY:WEIGHT,...`, needs `-DXMPP2_TEST_HOOKS=ON`):
+  direct TLS preferred, fallback after a dead port and after a failed
+  handshake, certificate checked against the domain, option off, and a
+  XEP-0198 resumption after `drop` (port option set to the direct TLS port).
 - `test_ticks.sh` (PLAN M13) runs a real Pidgin under xvfb-run with
   `pidgin-xmpp2-ticks.so` (`TICKS_SO`) and an alice account in a scratch
   profile; the plugin's test hook (`XMPP2_TICKS_TEST_PEER`, needs

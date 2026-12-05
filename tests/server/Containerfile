@@ -13,5 +13,5 @@ RUN openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=localhost \
  && chmod 600 /etc/prosody/certs/localhost.key
 COPY prosody.cfg.lua /etc/prosody/prosody.cfg.lua
 USER prosody
-EXPOSE 5222 5269 5280 5281
+EXPOSE 5222 5223 5269 5280 5281
 CMD ["prosody", "-F"]

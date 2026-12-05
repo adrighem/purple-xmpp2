@@ -30,6 +30,7 @@ the server archive and shows it in the right conversation, in order, once.
 | Chat markers | XEP-0333 | 1:1 chats: `displayed` is sent when you focus the conversation; signal `xmpp2-marker` |
 | Message correction | XEP-0308 | Corrections show as a new "corrected:" line; `/correct TEXT` fixes your last message |
 | Account migration from the built-in plugin | | Copies accounts, buddy list and room bookmarks |
+| Direct TLS via SRV | XEP-0368 | New in v0.3: `_xmpps-client._tcp` and `_xmpp-client._tcp` are both looked up and tried in priority order, direct TLS first on a tie, falling back to the next target on failure; the certificate is checked against your XMPP domain |
 | Delivery and read ticks in Pidgin | XEP-0184, XEP-0333 | Optional Pidgin plugin `pidgin-xmpp2-ticks` (new in v0.2.0): ✓ after your sent line when delivered, ✓✓ when displayed; see [Ticks in Pidgin](#ticks-in-pidgin) |
 
 ### How offline messages work
@@ -64,6 +65,7 @@ transfer proxies, custom smileys), the Advanced tab has:
 | Show delivery and read notices | off | Prints "Message delivered." style lines in the conversation |
 | Allow unencrypted file upload | off | `allow_plain_http_upload`; permits `http://` upload slots |
 | Resume the session after a network drop | on | `sm_resume`; XEP-0198 resumption as a silent reconnect |
+| Use Direct TLS via SRV when available | on | `direct_tls_srv`; XEP-0368, only when no connect server is set and "Use old-style SSL" is off |
 
 ### Limitations
 
