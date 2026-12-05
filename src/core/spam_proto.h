@@ -33,4 +33,15 @@
 xmlnode *x2_spam_block_new(const char *jid, gboolean report,
                            const char *archive, const char *stanza_id);
 
+/**
+ * May @a bare be reported as spam and blocked?  Not our own account, and not
+ * a room or a MUC service: the conversation of a private message to an
+ * occupant is named room@service/nick, so its bare JID is the room, and
+ * blocking it would block the whole room.  @a refused lists what is refused
+ * besides @a own_bare: the bare JIDs of the joined rooms and their service
+ * domains (NULL terminated, may be NULL).  Comparison ignores ASCII case.
+ */
+gboolean x2_spam_target_ok(const char *bare, const char *own_bare,
+                           const char *const *refused);
+
 #endif /* XMPP2_CORE_SPAM_PROTO_H_ */

@@ -98,3 +98,40 @@ grep -q "REQUEST Block bob@localhost as spam?" "$H_OUT" || fail "no confirmation
 grep -q "urn:xmpp:reporting" "$H_ERR" && fail "a report was sent to a server without support"
 blocklist bob@localhost >/dev/null || fail "bob is not on the server blocklist"
 pass "no report without server support: plain block"
+
+# 4. /spam is refused for what is not a person: the conversation of a private
+# message to a room occupant (named room@service/nick, so its bare JID is
+# the room) and our own account. Nothing is asked and no block is sent.
+refused_spam() { # SCRIPT-BODY: the harness must fail the command
+	local script="$WORK/spam4-$1.script" out="$WORK/spam4-$1.out"
+	cat >"$script"
+	if harness alice "$script" --debug >"$out" 2>"$WORK/spam4-$1.err"; then
+		cat "$out"
+		fail "/spam was accepted ($1)"
+	fi
+	grep -q "Cannot report this conversation" "$out" "$WORK/spam4-$1.err" ||
+		{ cat "$out"; fail "no refusal of /spam ($1)"; }
+	grep -q "^REQUEST" "$out" && fail "a confirmation was asked ($1)"
+	grep -q "<block xmlns='urn:xmpp:blocking'>" "$WORK/spam4-$1.err" &&
+		fail "a block was sent ($1)"
+	return 0
+}
+SPAMROOM=spamroom@conference.localhost
+peer_bg "$WORK/bob4.log" bob --stay 40 --do "join $SPAMROOM bobnick" --do "sleep 30"
+refused_spam pm <<SCRIPT
+connect 30
+join $SPAMROOM alicenick
+sleep 4
+send $SPAMROOM/bobnick hello-pm
+sleep 1
+cmd $SPAMROOM/bobnick spam
+SCRIPT
+refused_spam self <<SCRIPT
+connect 30
+cmd alice@localhost spam
+SCRIPT
+if PEER_RESOURCE=phone peer alice --do "raw $BLOCKLIST" --do "sleep 1" \
+	--do "expect-stanza <item[^>]*jid=.$SPAMROOM." >/dev/null 2>&1; then
+	fail "the room is on the server blocklist"
+fi
+pass "/spam refuses a room (private message conversation) and our own account"

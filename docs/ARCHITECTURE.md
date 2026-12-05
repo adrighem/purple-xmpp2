@@ -1412,7 +1412,13 @@ least recently updated one. Entry points: the buddy list context menu
 ("Report Spam and Block", through the `buddy_menu` hook) and the `/spam`
 command of a 1:1 conversation, which also covers strangers whose
 conversation Pidgin opened without a roster entry. A MUC occupant menu is
-not offered: libpurple 2 has no per-occupant menu hook for a prpl.
+not offered: libpurple 2 has no per-occupant menu hook for a prpl. Both
+entry points refuse (`x2_spam_target_ok()`; the command says "Cannot report
+this conversation", the menu entry is absent) our own account and any bare
+JID that is a room we have joined or the service domain of one: the
+conversation of a private message to an occupant is named `room@service/nick`,
+and its bare JID is the room, so `/spam` there would block the whole room. A
+room we have already left is not recognised.
 
 Flow: `purple_request_action()` asks first (the text says whether the server
 takes reports); Cancel does nothing. On confirmation one IQ set goes out,
@@ -1860,7 +1866,9 @@ never sent before the roster (the hook only runs while connected).
   our own server, to whom the user's own block would go anyway; the reported
   JID is the bare JID of the conversation or buddy, never taken from message
   content; the stanza-id copy is only a trusted one (7.3) of that contact.
-  Nothing from a contact is written into a conversation unescaped.
+  Never our own account, a joined room or its service (the bare JID of a
+  private message conversation in a room is the room).  Nothing from a
+  contact is written into a conversation unescaped.
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.
 - Styling (7.20): the body text is escaped character by character, the

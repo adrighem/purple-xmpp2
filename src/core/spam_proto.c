@@ -35,3 +35,19 @@ x2_spam_block_new(const char *jid, gboolean report, const char *archive,
 	}
 	return block;
 }
+
+gboolean
+x2_spam_target_ok(const char *bare, const char *own_bare,
+                  const char *const *refused)
+{
+	guint i;
+
+	if (bare == NULL || *bare == '\0')
+		return FALSE;
+	if (own_bare != NULL && g_ascii_strcasecmp(bare, own_bare) == 0)
+		return FALSE;
+	for (i = 0; refused != NULL && refused[i] != NULL; i++)
+		if (g_ascii_strcasecmp(bare, refused[i]) == 0)
+			return FALSE;
+	return TRUE;
+}

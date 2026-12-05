@@ -239,6 +239,36 @@ canceled_cb(void *data, int action)
 	g_free(req);
 }
 
+/*
+ * May the bare JID @a bare be reported and blocked?  Not our own account,
+ * not a joined room and not the service of one: /spam in the conversation of
+ * a private message to a room occupant (room@service/nick) would otherwise
+ * block the whole room (core/spam_proto.h).
+ */
+static gboolean
+spam_target_ok(JabberStream *js, const char *bare)
+{
+	GPtrArray *refused = g_ptr_array_new_with_free_func(g_free);
+	GHashTableIter it;
+	gpointer value;
+	char *own = jabber_id_get_bare_jid(js->user);
+	gboolean ok;
+
+	g_hash_table_iter_init(&it, js->chats);
+	while (g_hash_table_iter_next(&it, NULL, &value)) {
+		const JabberChat *chat = value;
+
+		g_ptr_array_add(refused, g_strdup_printf("%s@%s", chat->room,
+		                                         chat->server));
+		g_ptr_array_add(refused, g_strdup(chat->server));
+	}
+	g_ptr_array_add(refused, NULL);
+	ok = x2_spam_target_ok(bare, own, (const char *const *)refused->pdata);
+	g_ptr_array_free(refused, TRUE);
+	g_free(own);
+	return ok;
+}
+
 /** Ask, then block (and report, if the server takes reports) @a name. */
 static gboolean
 spam_ask(JabberStream *js, const char *name)
@@ -250,7 +280,7 @@ spam_ask(JabberStream *js, const char *name)
 	char *primary;
 	Request *req;
 
-	if (bare == NULL || *bare == '\0') {
+	if (bare == NULL || *bare == '\0' || !spam_target_ok(js, bare)) {
 		g_free(bare);
 		return FALSE;
 	}
@@ -297,8 +327,13 @@ spam_buddy_menu(JabberStream *js, PurpleBuddy *buddy, GList **menu)
 	SpamPriv *priv = get_priv(js);
 	PurpleMenuAction *act;
 
-	if (priv == NULL || !(js->server_caps & JABBER_CAP_BLOCKING) ||
-	    jabber_is_own_account(js, purple_buddy_get_name(buddy)))
+	char *bare = jabber_get_bare_jid(purple_buddy_get_name(buddy));
+	gboolean ok;
+
+	ok = priv != NULL && (js->server_caps & JABBER_CAP_BLOCKING) &&
+	     bare != NULL && spam_target_ok(js, bare);
+	g_free(bare);
+	if (!ok)
 		return;
 	act = purple_menu_action_new(priv->reporting ?
 		_("Report Spam and Block") : _("Block as Spam"),
@@ -318,7 +353,8 @@ cmd_spam(PurpleConversation *conv, const gchar *cmd, gchar **args,
 		return PURPLE_CMD_RET_FAILED;
 	}
 	if (!spam_ask(js, purple_conversation_get_name(conv))) {
-		*error = g_strdup(_("Cannot report this conversation."));
+		*error = g_strdup(_("Cannot report this conversation (yourself, a "
+		                    "room, or a private message in a room)."));
 		return PURPLE_CMD_RET_FAILED;
 	}
 	return PURPLE_CMD_RET_OK;
