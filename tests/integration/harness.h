@@ -134,6 +134,11 @@ void cmd_raw(const char *cmd, char *arg);       /* "raw" and "raw-refused" */
 void cmd_join(const char *cmd, char *arg);
 void cmd_leave(const char *cmd, char *arg);
 void cmd_groupsend(const char *cmd, char *arg);
+/* harness_cmds_blist.c: room bookmarks (chat nodes of the buddy list) */
+void cmd_chat_add(const char *cmd, char *arg);
+void cmd_chat_set(const char *cmd, char *arg);
+void cmd_chat_remove(const char *cmd, char *arg);
+void cmd_expect_chat(const char *cmd, char *arg);
 /* harness_cmds_files.c */
 void cmd_upload(const char *cmd, char *arg);    /* upload, upload-fail, upload-drop */
 /* harness_cmds_xfer.c: transfer progress, mid-transfer cancel, RSS, --proxy */

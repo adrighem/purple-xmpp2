@@ -30,6 +30,7 @@ the server archive and shows it in the right conversation, in order, once.
 | Chat markers | XEP-0333 | 1:1 chats: `displayed` is sent when you focus the conversation; signal `xmpp2-marker` |
 | Message correction | XEP-0308 | Corrections show as a new "corrected:" line; `/correct TEXT` fixes your last message |
 | MUC self-ping | XEP-0410 | A joined room that has been quiet for 10 minutes is pinged through your own occupant JID. If the room no longer knows you (server restart, lost session), it is rejoined silently, the archive fills the gap and one notice is shown |
+| Room bookmark sync | XEP-0402, XEP-0048 | Saved chats of the buddy list are your bookmarks on the server: bookmarks you add on another device appear (and auto-join rooms are joined), chats you add, rename or remove here are published, and changes elsewhere arrive live. Servers without PEP bookmarks use the older private XML storage |
 | Account migration from the built-in plugin | | Copies accounts, buddy list and room bookmarks |
 | Delivery and read ticks in Pidgin | XEP-0184, XEP-0333 | Optional Pidgin plugin `pidgin-xmpp2-ticks` (new in v0.2.0): ✓ after your sent line when delivered, ✓✓ when displayed; see [Ticks in Pidgin](#ticks-in-pidgin) |
 
@@ -65,6 +66,24 @@ transfer proxies, custom smileys), the Advanced tab has:
 | Show delivery and read notices | off | Prints "Message delivered." style lines in the conversation |
 | Allow unencrypted file upload | off | `allow_plain_http_upload`; permits `http://` upload slots |
 | Resume the session after a network drop | on | `sm_resume`; XEP-0198 resumption as a silent reconnect |
+| Sync room bookmarks with the server | on | `sync_bookmarks`; see [Room bookmarks](#room-bookmarks) |
+| Group for synced room bookmarks | Bookmarks | `bookmarks_group`; buddy list group for chats created by the sync |
+
+### Room bookmarks
+
+With the option on, the saved chats of the account in your buddy list (Pidgin:
+Buddies, Add Chat, or "Add this chat to my buddy list" when joining) are your
+bookmarks on the server (XEP-0402, or XEP-0048 private storage if the server
+has no PEP bookmarks). On login the server's bookmarks are added to the buddy
+list in the group "Bookmarks" with their name, nickname, password and auto-join
+flag, and the auto-join rooms are joined. Chats you add, rename, change
+(nickname, password, "Auto-join") or remove afterwards are published within
+about half a minute; other devices' changes arrive live (XEP-0402 servers).
+Chats that exist only here are published at the first sync. A chat is only
+deleted because its bookmark was removed elsewhere if the sync created or
+published it; the server's values win when both sides differ. A chat you
+remove while the account is offline comes back at the next login, because the
+server still has its bookmark: remove chats while connected.
 
 ### Limitations
 
@@ -83,6 +102,11 @@ transfer proxies, custom smileys), the Advanced tab has:
   conversation is open, not on history, carbons from other devices, or group
   chats.
 - A corrected message appears as a new line, not an in-place edit.
+- Room bookmarks: with the XEP-0048 fallback there are no live updates (a
+  change from another device shows at the next login) and the storage is
+  rewritten as a whole, so two devices saving at the same moment can lose
+  one change. Name and nickname containing spaces are fine; only plain
+  `room@service` bookmarks are used, other entries are left alone.
 - File upload needs a server with XEP-0363 over `https` (or the opt-in above).
   The file is streamed from disk with progress in the transfer window; the
   server's size limit is checked before sending. An upload that moves no data

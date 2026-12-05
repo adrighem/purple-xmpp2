@@ -55,6 +55,15 @@
  *                             account needed) whose label contains TEXT, like
  *                             Tools > Plugin Actions; FAIL if the plugin is
  *                             not loaded or is a protocol plugin
+ * Room bookmarks (chat nodes of the account's buddy list):
+ *   chat-add ROOM@SERVER [NICK] [alias=] [password=] [autojoin=0|1] [group=NAME]
+ *   chat-set ROOM@SERVER alias=|nick=|password=|autojoin=...
+ *   chat-remove ROOM@SERVER
+ *   expect-chat ROOM@SERVER [exists=0|1] [alias=] [nick=] [password=]
+ *               [autojoin=0|1] [synced=0|1] [group=NAME] [timeout=SECS]
+ *                             poll until it holds (10); synced is the
+ *                             xmpp2-bookmark node setting, alias=/nick=/
+ *                             password= with no value mean empty
  * Requests (purple_request_action() has a UI here that only records it):
  *   answer N [SECS]           wait for a request (10), press its button N
  *                             (0-based); prints "<primary> [b0|b1] -> bN"
@@ -125,6 +134,13 @@ static const Command commands[] = {
 	{ "join", cmd_join, "ROOM NICK  join a MUC, wait for chat-joined (20)" },
 	{ "leave", cmd_leave, "ROOM  leave a MUC" },
 	{ "groupsend", cmd_groupsend, "ROOM TEXT  send a groupchat message" },
+	/* room bookmarks: chat nodes of the buddy list */
+	{ "chat-add", cmd_chat_add,
+	  "ROOM@SERVER [NICK] [alias=] [password=] [autojoin=0|1] [group=]  add a saved chat like Pidgin's Add Chat dialog" },
+	{ "chat-set", cmd_chat_set, "ROOM@SERVER key=value...  change alias, nick, password or autojoin of a saved chat" },
+	{ "chat-remove", cmd_chat_remove, "ROOM@SERVER  remove a saved chat from the buddy list" },
+	{ "expect-chat", cmd_expect_chat,
+	  "ROOM@SERVER [exists=0|1] [alias=] [nick=] [password=] [autojoin=0|1] [synced=0|1] [group=] [timeout=SECS]  poll until the saved chat matches (10)" },
 	/* files */
 	{ "upload", cmd_upload, "JID PATH [SECS]  send a file, wait for completion (30)" },
 	{ "upload-fail", cmd_upload, "JID PATH [SECS]  same, but the xfer must be cancelled" },

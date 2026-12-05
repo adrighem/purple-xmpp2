@@ -51,6 +51,9 @@ set(XMPP2_SOURCES
     src/chat.c
     src/data.c
     src/disco.c
+    src/ext/bookmarks.c
+    src/ext/bookmarks_blist.c
+    src/ext/bookmarks_net.c
     src/ext/carbons.c
     src/ext/correct.c
     src/ext/correct_cmd.c
@@ -100,6 +103,7 @@ if(XMPP2_WERROR)
 endif()
 
 add_library(x2core STATIC
+    src/core/bookmarks.c
     src/core/carbon_parse.c
     src/core/corrlog.c
     src/core/dedup.c

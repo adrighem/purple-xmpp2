@@ -157,6 +157,9 @@ src/
     upload.c            XEP-0363 (PurpleXfer glue)
     migrate.c           clone prpl-jabber accounts
     selfping.c          XEP-0410 timer, ping, rejoin
+    bookmarks.c         XEP-0402/0048 module: hooks, blist signals, reconcile
+    bookmarks_net.c     bookmark fetch, publish, retract (PEP and private XML)
+    bookmarks_blist.c   bookmarks as PurpleChat nodes
   core/                 NEW  pure logic: glib + xmlnode.h only, no purple core,
                              no connection, no UI. Unit tested.
     sid.c               XEP-0359 stanza-id (with by check) / origin-id
@@ -172,6 +175,7 @@ src/
     corrlog.c           bounded (conversation, id) -> author log, last sent id
     upload_proto.c      slot request/response, HTTP PUT request, status line
     selfping.c          XEP-0410 answer classification, idle timing
+    bookmarks.c         XEP-0402/0048 parse and build, text bounds, publish-options
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
   tickmap.c             pure logic: tick states, glyphs, bounded LRU id map
   tickbuf.c             GtkTextBuffer only: marks, glyph insert, delete-range
@@ -995,6 +999,61 @@ time of the last stanza from it.  Nothing outside the module changed:
 - Leaving a room needs no cleanup call: every tick drops state of rooms that
   are no longer in `js->chats` or are marked left.
 
+### 7.11 Room bookmarks (XEP-0402, XEP-0048) (implemented)
+
+The saved chats (`PurpleChat`) of an account are its bookmarks: components
+`room`, `server`, `handle` (nick) and `password`, the chat alias as the name,
+and Pidgin's `gtk-autojoin` node setting as the auto-join flag (the UI shows
+it; Pidgin joins such chats at sign-on).  A chat the sync created or
+published carries the node setting `xmpp2-bookmark`.  Option
+`sync_bookmarks` (default on) switches the module off, `bookmarks_group`
+names the group for new chats.
+
+- Mode: at `session_ready` the account's PEP service decides (`pubsub/pep`
+  identity or the `urn:xmpp:bookmarks:1#compat` feature in the account
+  disco#info, which Prosody puts on the bare JID, not on the domain).  With PEP the
+  node `urn:xmpp:bookmarks:1` is fetched (all items).  `item-not-found` with
+  compat means no bookmarks yet; without compat the XEP-0048 storage is read
+  once (`jabber:iq:private`, `storage:bookmarks`) and used instead if it holds
+  bookmarks, otherwise the PEP node is used.  Without PEP, or on any other
+  error, the private storage is used; if that fails too, nothing is synced.
+- `known` (room JID to bookmark) mirrors the server: fetched, notified or
+  published.  Local chats are compared with it: a chat that differs from
+  `known` (or is absent) is published, so the notification that echoes our
+  own publish, equal to `known`, publishes nothing.  The first fetch applies
+  server data to the list (the server wins; fields the bookmark does not
+  carry are kept), removes chats marked `xmpp2-bookmark` whose bookmark is
+  gone, joins auto-join rooms not yet in `js->chats` (so Pidgin's own
+  sign-on auto-join is never doubled), and only then starts publishing.
+- Live: `urn:xmpp:bookmarks:1+notify` is added to the caps by
+  `jabber_pep_register_handler()`.  Events add, update or (retract) remove
+  chats; a room is auto-joined on an event only when it is new or its flag
+  turned on, so renaming a bookmark never re-joins a room the user left.
+- Local to server: libpurple's `blist-node-added`, `blist-node-aliased` and
+  `blist-node-removed` signals (connected on the first stream, handle of the
+  module) schedule a comparison one second later (Pidgin sets the auto-join
+  flag after it adds the chat) or retract at once on removal; libpurple has no
+  signal for node settings and for edited chat components, so a 30 s
+  comparison catches those.  Our own blist changes (`applying`) are never
+  published back.  The signals are ignored for accounts that are no longer in
+  the account list (deleting an account removes its chats; that must not
+  retract bookmarks).  Closing the stream runs one last comparison.
+- XEP-0402 publish: `<publish node='urn:xmpp:bookmarks:1'>` with item id = room
+  JID and a `<conference/>` (name, autojoin, `<nick/>`, `<password/>`, kept
+  `<extensions/>` of the original), plus `<publish-options/>`:
+  `pubsub#persist_items=true`, `pubsub#max_items=max`,
+  `pubsub#send_last_published_item=never`, `pubsub#access_model=whitelist`.
+  Removal is `<retract notify='true'>`.  A publish error is logged and the
+  bookmark is tried again at the next comparison, at most three errors per
+  session.
+- XEP-0048: the last fetched `<storage/>` is kept; a bookmark replaces or adds
+  its `<conference/>` there, a removal drops it, other children (`<url/>`,
+  foreign conferences) stay, and the whole storage is written back.
+- Migration (10): `x2_migrate_copy_blist()` copies chats and the auto-join
+  flag but not `xmpp2-bookmark`: the clone's chats are plain local chats,
+  merged with the server's bookmarks at the clone's first login and
+  published if the server lacks them.
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -1021,6 +1080,16 @@ time of the last stanza from it.  Nothing outside the module changed:
   service domain; a result or error from anybody else is ignored, so a
   third party cannot make us rejoin or hide a lost room.  The rejoin uses the
   room's own stored settings and shows a fixed notice (no foreign text).
+- Bookmarks: only our own account's data counts.  The fetch answer must come
+  from our bare JID (or have no `from`), a notification must come from our
+  bare JID without resource; everything else is ignored.  A bookmark needs an
+  item id (or `jid`) that is exactly `node@domain` (no resource, no white
+  space or control characters, at most 1023 bytes, valid UTF-8) and passes
+  the node, domain and resource preps used by joins; name, nick and password
+  are bounded to 256 characters and stripped of control characters (an
+  over-long password is dropped, not cut), at most 500 entries are taken.
+  Nothing from a bookmark reaches a conversation.  A chat is only removed on
+  a retraction or at the first fetch if it carries `xmpp2-bookmark`.
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.
 

@@ -505,6 +505,33 @@ Acceptance:
 - No ping while the transport is down (SM resumption); the clocks restart
   when it is back. Timers stop at sign-off; left rooms are forgotten.
 
+## M14.2: room bookmark sync (XEP-0402, XEP-0048) (done)
+
+Design in ARCHITECTURE 7.11. Module `ext/bookmarks*.c`, pure parsing and
+building in `core/bookmarks.c`. No inbound-chain position (it uses a PEP
+notification handler and libpurple blist signals). Account options
+`sync_bookmarks` (default on) and `bookmarks_group`.
+
+Acceptance:
+- Bookmarks published by another device become saved chats of the account
+  (group "Bookmarks", name as alias, nick, password, Pidgin's `gtk-autojoin`
+  flag), auto-join rooms are joined once, a chat that exists only locally is
+  published (`integration-bookmarks`, `unit-bookmarks`).
+- A bookmark added, changed or retracted elsewhere shows up, updates or
+  disappears live, and our own publish echoed back by the server changes
+  nothing and publishes nothing (`integration-bookmarks`).
+- Adding, renaming, changing auto-join and removing a saved chat publish and
+  retract with publish-options (persist, max items, whitelist)
+  (`integration-bookmarks`).
+- A synced chat whose bookmark was retracted while offline is removed at the
+  next login; chats that never were bookmarks are never deleted; with the
+  option off nothing is fetched or published.
+- A server without PEP bookmarks uses the XEP-0048 private storage,
+  preserving entries the plugin does not own (`integration-bookmarks_legacy`).
+- Only data from our own bare JID is accepted; ids that are not plain room
+  JIDs, over-long text and more than 500 entries are dropped
+  (`unit-bookmarks`).
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1
