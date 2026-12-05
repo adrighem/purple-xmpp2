@@ -13,7 +13,9 @@ http_file_share (XEP-0363). Self-signed TLS, plaintext auth allowed.
     tests/server/run.sh stop|reset|status|logs|cert
 
 Profiles: `XMPP2_SERVER_PROFILE=full|nocarbons|nomam|noupload` (or a custom
-comma list such as `carbons,mam`) switches features off; changing profile
+comma list such as `carbons,mam`) switches features off (custom items also
+`sha1`: SHA-256 SCRAM keys only, and `cb`: no `tls-server-end-point`
+channel binding); changing profile
 restarts the container. mod_offline is loaded, `max_archive_query_results`
 is 100 (matches the PLAN page size).
 
@@ -111,6 +113,11 @@ default HTTP port + 1).
   direct TLS preferred, fallback after a dead port and after a failed
   handshake, certificate checked against the domain, option off, and a
   XEP-0198 resumption after `drop` (port option set to the direct TLS port).
+- `test_scram.sh` (PLAN M14.2) restarts the server with the profiles
+  `sha1` and `sha1,cb` and checks the chosen SASL mechanism and GS2 flag
+  (`xmpp2-sasl` debug lines) and the verified server signature. Whether
+  `-PLUS` is expected depends on the first login's "can bind" line (the
+  NSS SSL plugin exposes no peer certificate).
 - `test_ticks.sh` (PLAN M13) runs a real Pidgin under xvfb-run with
   `pidgin-xmpp2-ticks.so` (`TICKS_SO`) and an alice account in a scratch
   profile; the plugin's test hook (`XMPP2_TICKS_TEST_PEER`, needs

@@ -30,6 +30,7 @@ the server archive and shows it in the right conversation, in order, once.
 | Chat markers | XEP-0333 | 1:1 chats: `displayed` is sent when you focus the conversation; signal `xmpp2-marker` |
 | Message correction | XEP-0308 | Corrections show as a new "corrected:" line; `/correct TEXT` fixes your last message |
 | Account migration from the built-in plugin | | Copies accounts, buddy list and room bookmarks |
+| SCRAM-SHA-256 and channel binding | RFC 7677, RFC 5929, XEP-0440 | New in v0.3: SCRAM-SHA-256-PLUS > SCRAM-SHA-1-PLUS > SCRAM-SHA-256 > SCRAM-SHA-1 > PLAIN; `-PLUS` binds the login to the server's TLS certificate (`tls-server-end-point`) when the server offers it and libpurple's SSL plugin exposes the certificate (the GnuTLS plugin does; the NSS plugin of Debian and Ubuntu does not, so there plain SCRAM is used) |
 | Direct TLS via SRV | XEP-0368 | New in v0.3: `_xmpps-client._tcp` and `_xmpp-client._tcp` are both looked up and tried in priority order, direct TLS first on a tie, falling back to the next target on failure; the certificate is checked against your XMPP domain |
 | Delivery and read ticks in Pidgin | XEP-0184, XEP-0333 | Optional Pidgin plugin `pidgin-xmpp2-ticks` (new in v0.2.0): ✓ after your sent line when delivered, ✓✓ when displayed; see [Ticks in Pidgin](#ticks-in-pidgin) |
 

@@ -500,6 +500,25 @@ Acceptance:
 - XEP-0198 resumption reconnects through the same target logic (case 6:
   `drop` on the direct TLS socket, resumed over direct TLS).
 
+## M14.2: SCRAM-SHA-256 and channel binding (done)
+
+`ext/sasl_scram.c`, `core/scram.c`, `core/certbind.c`; design in
+ARCHITECTURE 7.11. Replaces the inherited `auth_scram.c`.
+
+Acceptance:
+- RFC 5802 (SHA-1) and RFC 7677 (SHA-256) test vectors pass; channel
+  binding and `y` flag vectors cross-checked with Python (`unit-scram`).
+- tls-server-end-point values of ECDSA SHA-1/256/384 and RSA SHA-512
+  certificates match `openssl x509 -outform DER | shaNNNsum`; Ed25519 and
+  every truncation are refused (`unit-certbind`).
+- Hostile server messages are refused: short or foreign nonce, iteration
+  count outside 4096..1,000,000, `m=`, reordered or duplicate attributes,
+  bad base64, wrong or missing server signature (`unit-scram`).
+- Prosody 13: SHA-1 and SHA-256 keys log in (SCRAM-SHA-1 / SCRAM-SHA-256,
+  `-PLUS` with `tls-server-end-point` where the SSL plugin exposes the
+  peer certificate; libpurple's NSS plugin does not, then GS2 flag `n`),
+  no binding offer, wrong password refused (`integration-scram`).
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

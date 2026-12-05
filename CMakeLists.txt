@@ -45,7 +45,6 @@ set(XMPP2_SOURCES
     src/adhoccommands.c
     src/auth.c
     src/auth_plain.c
-    src/auth_scram.c
     src/buddy.c
     src/caps.c
     src/chat.c
@@ -70,6 +69,7 @@ set(XMPP2_SOURCES
     src/ext/upload_xfer.c
     src/ext/peerutil.c
     src/ext/receipts.c
+    src/ext/sasl_scram.c
     src/ibb.c
     src/iq.c
     src/jabber.c
@@ -101,6 +101,7 @@ endif()
 
 add_library(x2core STATIC
     src/core/carbon_parse.c
+    src/core/certbind.c
     src/core/corrlog.c
     src/core/dedup.c
     src/core/forward.c
@@ -108,6 +109,7 @@ add_library(x2core STATIC
     src/core/mam_proto.c
     src/core/receipt_parse.c
     src/core/replace_parse.c
+    src/core/scram.c
     src/core/migrate_map.c
     src/core/sid.c
     src/core/smresume.c

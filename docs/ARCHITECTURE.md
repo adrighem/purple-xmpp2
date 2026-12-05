@@ -157,6 +157,7 @@ src/
     upload.c            XEP-0363 (PurpleXfer glue)
     migrate.c           clone prpl-jabber accounts
     directtls.c         XEP-0368 SRV lookups and direct TLS connect (7.10)
+    sasl_scram.c        SASL SCRAM mechanisms, replaces auth_scram.c (7.11)
   core/                 NEW  pure logic: glib + xmlnode.h only, no purple core,
                              no connection, no UI. Unit tested.
     sid.c               XEP-0359 stanza-id (with by check) / origin-id
@@ -172,6 +173,8 @@ src/
     corrlog.c           bounded (conversation, id) -> author log, last sent id
     upload_proto.c      slot request/response, HTTP PUT request, status line
     srvmerge.c          XEP-0368 merge of direct TLS and STARTTLS SRV answers
+    scram.c             SCRAM-SHA-1/-SHA-256 client messages and checks
+    certbind.c          tls-server-end-point binding from the certificate DER
 pidgin-plugin/          NEW  optional Pidgin (GTK 2) plugin pidgin-xmpp2-ticks (7.9)
   tickmap.c             pure logic: tick states, glyphs, bounded LRU id map
   tickbuf.c             GtkTextBuffer only: marks, glyph insert, delete-range
@@ -1004,6 +1007,79 @@ Test hook (`-DXMPP2_TEST_HOOKS=ON`): `XMPP2_TEST_SRV` replaces both SRV
 answers (`tls|tcp:HOST:PORT:PRIORITY:WEIGHT`, comma separated;
 `integration-directtls` against Prosody's `c2s_direct_tls_ports`).
 
+### 7.11 SASL SCRAM: SHA-256 and channel binding (RFC 7677, RFC 5929, XEP-0440)
+
+`ext/sasl_scram.c` provides `jabber_auth_get_scram_mechs()` (declared in
+the inherited `auth.h`, so `auth.c` is untouched) and replaces the
+inherited `auth_scram.c`. Four `JabberSaslMech` entries, priorities 53 to
+50, all above PLAIN (0): SCRAM-SHA-256-PLUS, SCRAM-SHA-1-PLUS,
+SCRAM-SHA-256, SCRAM-SHA-1. `auth.c` picks the highest one the server
+lists; their shared `start` then decides with what `auth.c` cannot know:
+
+- Can this connection bind? Only over TLS, and only if the peer
+  certificate yields a `tls-server-end-point` value (`core/certbind.c`:
+  hash of the DER with the signature algorithm's hash, SHA-256 for MD5 and
+  SHA-1; RSA PKCS#1 v1.5, ECDSA and DSA only, so RSA-PSS and EdDSA
+  certificates do not bind). libpurple 2 has no DER accessor: the
+  certificate is exported as PEM into a private temporary directory
+  (`purple_certificate_export()`), decoded, and accepted only if its
+  SHA-256 equals libpurple's fingerprint of the verified certificate.
+  `tls-unique` and `tls-exporter` need TLS internals libpurple 2 does not
+  expose.
+- Availability: `purple_ssl_get_peer_certificates()` returns no
+  certificate with libpurple's NSS plugin (Debian 13 and Ubuntu builds;
+  checked against libpurple 2.14.14: an empty list after a successful
+  handshake), so there `-PLUS` is never chosen and the flag is `n` or `y`
+  as below with "cannot bind". The GnuTLS plugin returns the chain. The
+  `tls_peers` certificate pool is no substitute: it keeps the first
+  certificate it stored and is not updated when the server's certificate
+  is renewed, so a binding computed from it would break the login after a
+  renewal.
+- Does the server offer `tls-server-end-point`? Only an XEP-0440
+  `<sasl-channel-binding xmlns='urn:xmpp:sasl-cb:0'/>` listing it counts;
+  a `-PLUS` mechanism without that list means `tls-unique` (RFC 5802) and
+  is not used.
+- A `-PLUS` mechanism is chosen only when both hold (GS2 header
+  `p=tls-server-end-point,,`). Otherwise the best plain SCRAM mechanism,
+  with GS2 flag `y` when we could bind but the server lists no `-PLUS` at
+  all (a server that does support binding then fails the login: stripped
+  `-PLUS` detected), else `n`. If the server lists only `-PLUS`
+  mechanisms we cannot use, PLAIN takes over (with its usual rules).
+
+`core/scram.c` builds and checks the messages. Usernames are SASLprep'ed
+(`jabber_saslprep()`) and escaped (`=3D`, `=2C`); the client nonce is 24
+bytes from `getentropy()`. The server-first-message must be `r`, `s`, `i`
+in that order, optionally followed by well-formed extensions; `m=` is
+refused, the nonce must start with ours and be longer, the salt must be
+strict, non-empty base64, the iteration count must be 4096 (RFC 7677
+minimum) to 1,000,000 (a hostile server must not freeze the UI with a
+huge count). The server signature is compared in constant time; a
+`<success/>` without a verified signature fails the login. A signature
+sent as a challenge is checked there and answered with an empty
+response; data repeated on the following `<success/>` is then ignored,
+a second challenge fails the login. The
+password copy, the salted password and every derived key are wiped
+(volatile writes) as soon as they are no longer needed; GLib's `GHmac`
+keeps its own key copy, which is freed without wiping.
+
+Limits of the downgrade protection: the `y` flag catches a man in the
+middle that strips every `-PLUS` mechanism, but one that rewrites the
+XEP-0440 list (drops `tls-server-end-point`, keeps `-PLUS`) makes us send
+`n`, which the server accepts; XEP-0440 has no integrity protection for the
+type list (XEP-0474 would add it). Such an attacker already needs a
+certificate the user accepted. Upstream `jabber_send_raw()` debug logging
+hides `<auth/>` but not `<response/>`, so a debug log contains the client
+proof (enough for an offline guess of a weak password, never the password
+itself), as it did before.
+
+Test server profiles: `sha1` (Prosody `password_hash = "SHA-256"`) and `cb`
+(no `tls_server_end_point_hash`); `integration-scram` covers SHA-1 and
+SHA-256 keys (with `-PLUS` when the SSL plugin exposes the certificate,
+else plain SCRAM with `n`), no `tls-server-end-point` offer, and a wrong
+password. The `-PLUS` path itself is covered by the unit tests and by a
+check that the NSS export of a certificate decodes to the DER whose
+SHA-256 equals libpurple's fingerprint.
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -1027,6 +1103,12 @@ answers (`tls|tcp:HOST:PORT:PRIORITY:WEIGHT`, comma separated;
 - Receipts only to roster contacts with subscription, never for MAM/carbons.
 - Upload: only the three allowed PUT headers, strip CR/LF from all header
   values, HTTPS GET URLs only unless the account allows plaintext.
+- SCRAM (7.11): server nonce must extend the client nonce; iteration
+  count 4096..1,000,000; unknown mandatory extensions and malformed or
+  reordered attributes refused; server signature compared in constant
+  time and required before `<success/>` is accepted; secrets wiped; `-PLUS`
+  only with a verified `tls-server-end-point` value, `y` flag when the
+  server lists no `-PLUS`.
 - Direct TLS (7.10): the TLS host (SNI and certificate check) is always the
   XMPP domain, never an SRV target; a rejected certificate never falls back
   to another target.
