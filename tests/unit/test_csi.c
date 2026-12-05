@@ -4,7 +4,47 @@
 /* Unit tests of core/csi.c: XEP-0352 state decisions. */
 #include <glib.h>
 
+#include "x2test.h"
+
 #include "csi.h"
+
+static gboolean
+offers(const char *xml)
+{
+	xmlnode *f = xmlnode_from_str(xml, -1);
+	gboolean r;
+
+	g_assert_nonnull(f);
+	r = x2_csi_features_offer(f);
+	xmlnode_free(f);
+	return r;
+}
+
+/* Only the features after TLS and authentication count: the earlier ones are
+ * unprotected, and what they said must not carry over (it is re-judged on
+ * every features element) */
+static void
+test_features_offer(void)
+{
+#define FT(inner) "<stream:features xmlns:stream='http://etherx.jabber.org/" \
+	"streams'>" inner "</stream:features>"
+#define CSI "<csi xmlns='urn:xmpp:csi:0'/>"
+
+	g_assert_true(offers(FT("<bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'/>"
+	                        CSI)));
+	g_assert_true(offers(FT(CSI)));
+	/* before TLS */
+	g_assert_false(offers(FT("<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>"
+	                         CSI)));
+	/* before authentication */
+	g_assert_false(offers(FT("<mechanisms xmlns='urn:ietf:params:xml:ns:xmpp-sasl'>"
+	                         "<mechanism>PLAIN</mechanism></mechanisms>" CSI)));
+	/* not offered, or in a foreign namespace */
+	g_assert_false(offers(FT("<bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'/>")));
+	g_assert_false(offers(FT("<csi xmlns='urn:example:csi'/>")));
+#undef CSI
+#undef FT
+}
 
 static void
 test_wanted(void)
@@ -64,7 +104,8 @@ test_elements(void)
 int
 main(int argc, char **argv)
 {
-	g_test_init(&argc, &argv, NULL);
+	x2_test_init(&argc, &argv);
+	g_test_add_func("/csi/features-offer", test_features_offer);
 	g_test_add_func("/csi/wanted", test_wanted);
 	g_test_add_func("/csi/fresh-session", test_fresh_session);
 	g_test_add_func("/csi/changes-only", test_changes_only);

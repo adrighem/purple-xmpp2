@@ -23,7 +23,6 @@
 #include "ext/ext.h"
 
 #define X2_DBG "xmpp2-csi"
-#define NS_CSI "urn:xmpp:csi:0"
 #define OPT_CSI "csi"
 
 typedef struct {
@@ -70,13 +69,14 @@ csi_stream_features(JabberStream *js, xmlnode *features)
 {
 	CsiState *st = state_get(js);
 
-	if (st == NULL || st->supported)
+	if (st == NULL)
 		return;
-	if (xmlnode_get_child_with_namespace(features, "csi", NS_CSI)) {
-		st->supported = TRUE;
+	/* judged afresh by every features element: what an unprotected
+	 * stream said before TLS must not stay set (ARCHITECTURE 7.23) */
+	st->supported = x2_csi_features_offer(features);
+	if (st->supported)
 		purple_debug_info(X2_DBG, "server offers client state "
 		                  "indication\n");
-	}
 }
 
 static gboolean

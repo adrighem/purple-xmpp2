@@ -1764,8 +1764,13 @@ SHA-256 equals libpurple's fingerprint.
 
 `ext/csi.c`, account option `csi` ("Tell the server when idle (save
 bandwidth)", default on). `stream_features` notes
-`<csi xmlns='urn:xmpp:csi:0'/>` (our server's post-auth features; once
-seen it stays set for the `JabberStream`). `presence_update` (5) runs on
+`<csi xmlns='urn:xmpp:csi:0'/>` in our server's post-authentication
+features (`x2_csi_features_offer()`: a features element that still lists
+`starttls` or `mechanisms` is the unprotected one before TLS or before
+authentication and is not believed), judged again by every features
+element, so nothing a man in the middle put into the first stream survives
+the TLS restart (a server that does not know the nonza could otherwise close
+the stream on our `<inactive/>`). `presence_update` (5) runs on
 every status and idle change: the wanted state is inactive when the
 account is idle (`js->idle`, set by `jabber_idle_set()`) or its status
 primitive is away or extended away, else active (`core/csi.c`). Idle and
@@ -1883,8 +1888,10 @@ never sent before the roster (the hook only runs while connected).
   time and required before `<success/>` is accepted; secrets wiped; `-PLUS`
   only with a verified `tls-server-end-point` value, `y` flag when the
   server lists no `-PLUS`.
-- CSI (7.23): the feature is taken only from our server's stream
-  features; nothing from contacts is involved.
+- CSI (7.23): the feature is taken only from the stream features after TLS
+  and authentication (not from a features element that lists `starttls` or
+  `mechanisms`), and re-judged on every features element, never sticky;
+  nothing from contacts is involved.
 - Direct TLS (7.21): the TLS host (SNI and certificate check) is always the
   XMPP domain, never an SRV target; a rejected certificate never falls back
   to another target.

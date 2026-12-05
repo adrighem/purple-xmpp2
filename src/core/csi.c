@@ -6,6 +6,18 @@
  */
 #include "csi.h"
 
+gboolean
+x2_csi_features_offer(const xmlnode *features)
+{
+	g_return_val_if_fail(features != NULL, FALSE);
+
+	if (xmlnode_get_child(features, "starttls") != NULL ||
+	    xmlnode_get_child(features, "mechanisms") != NULL)
+		return FALSE;
+	return xmlnode_get_child_with_namespace(features, "csi", X2_NS_CSI)
+	       != NULL;
+}
+
 X2CsiState
 x2_csi_wanted(gboolean idle, gboolean away)
 {

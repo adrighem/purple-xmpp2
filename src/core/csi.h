@@ -16,11 +16,24 @@
 
 #include <glib.h>
 
+#include "xmlnode.h"
+
+#define X2_NS_CSI "urn:xmpp:csi:0"
+
 typedef enum {
 	X2_CSI_NONE = 0,   /* nothing sent yet in this session / send nothing */
 	X2_CSI_ACTIVE,
 	X2_CSI_INACTIVE
 } X2CsiState;
+
+/**
+ * Does this <stream:features/> offer client state indication, from a source
+ * we may believe?  The features before TLS (they list `starttls`) and
+ * before authentication (they list `mechanisms`) are not protected, or not
+ * from the authenticated server yet: only the features after both count, so
+ * a man in the middle cannot make us send nonzas the server does not know.
+ */
+gboolean x2_csi_features_offer(const xmlnode *features);
 
 /** The state the user's presence asks for: inactive when idle or away. */
 X2CsiState x2_csi_wanted(gboolean idle, gboolean away);
