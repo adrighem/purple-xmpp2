@@ -5,7 +5,7 @@
  * @file msgref.h Messages that refer to other messages (libpurple glue)
  *
  * XEP-0444 reactions, XEP-0424 retraction, XEP-0425 moderation and XEP-0461
- * replies (ARCHITECTURE 7.11 to 7.14).
+ * replies (ARCHITECTURE 7.13 to 7.16).
  *
  * msgref.c: registry entry, inbound dispatch, bookkeeping and the outbound
  * hook.  msgref_retract.c: retractions and moderations.  msgref_text.c: the
@@ -104,7 +104,7 @@ gboolean x2_msgref_retraction_is_new(JabberStream *js, const char *peer,
 
 /**
  * Shows a retraction by the author, if @a sender wrote the logged original
- * (or the original is unknown): see ARCHITECTURE 7.12.  Anything else is
+ * (or the original is unknown): see ARCHITECTURE 7.14.  Anything else is
  * dropped with a warning.
  */
 void x2_msgref_show_retraction(JabberStream *js, X2CorrLog *log,

@@ -6,7 +6,7 @@
  *
  * Reactions (XEP-0444), retractions and moderations (XEP-0424/0425) are
  * consumed and shown as a system line; a reply (XEP-0461) loses its fallback
- * quote and gets one clean quote line (ARCHITECTURE 7.11 to 7.14).  The module
+ * quote and gets one clean quote line (ARCHITECTURE 7.13 to 7.16).  The module
  * sits in the inbound chain right before `correction`: a reply is rewritten
  * before the correction marker is put in front of its text (the fallback
  * ranges count from the start of the original body), and the references the

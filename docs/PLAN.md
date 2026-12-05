@@ -482,10 +482,10 @@ Acceptance:
   `pidgin` and the same `purple-xmpp2` version; `purple-xmpp2` itself has no
   GTK dependency.
 
-## M14.1: Fallback Indication (XEP-0428) (done)
+## M14.3: Fallback Indication (XEP-0428) (done)
 
-Status: implemented as a pure helper (ARCHITECTURE 7.10) for the message
-reference features M14.2 to M14.5. No user visible behavior on its own.
+Status: implemented as a pure helper (ARCHITECTURE 7.12) for the message
+reference features M14.4 to M14.7. No user visible behavior on its own.
 
 Acceptance:
 - `x2_fallback_strip()` removes exactly the code point ranges marked for the
@@ -495,10 +495,10 @@ Acceptance:
   invalid UTF-8 never cut text; multi-byte and combining characters are
   counted in code points.
 
-## M14.2: Message reactions (XEP-0444) (done)
+## M14.4: Message reactions (XEP-0444) (done)
 
-Status: implemented (ARCHITECTURE 7.11). New module `msgref` (one registry
-entry for all of M14.2 to M14.5), `corrlog` gained the (conversation, id) ->
+Status: implemented (ARCHITECTURE 7.13). New module `msgref` (one registry
+entry for all of M14.4 to M14.7), `corrlog` gained the (conversation, id) ->
 display name and excerpt table, `mam.c` gained `x2_mam_note_sent()`. Tests:
 `tests/unit/test_msgref_parse.c` (emoji guard, parse, build, reaction log,
 excerpts), `tests/unit/test_msgref.c` (module in the real pipeline, 1:1 and
@@ -515,9 +515,9 @@ Acceptance:
   origin-id or id (1:1) or the room's stanza-id (room) of the last message
   received; `urn:xmpp:reactions:0` is in disco and caps.
 
-## M14.3: Message retraction (XEP-0424) and moderation (XEP-0425) (done)
+## M14.5: Message retraction (XEP-0424) and moderation (XEP-0425) (done)
 
-Status: implemented (ARCHITECTURE 7.12), receive and `/retract`; sending a
+Status: implemented (ARCHITECTURE 7.14), receive and `/retract`; sending a
 moderation is not implemented. Tests: `unit-msgref_parse` (parse of the
 current and experimental forms, build, fallback consistency), `unit-msgref`
 (author checks in 1:1 and room, occupant-id, forged and genuine moderation,
@@ -537,9 +537,9 @@ Acceptance:
   last message of ours (stanza-id in a room); caps advertise
   `urn:xmpp:message-retract:1`.
 
-## M14.4: Message replies (XEP-0461) (done)
+## M14.6: Message replies (XEP-0461) (done)
 
-Status: implemented, receive only (ARCHITECTURE 7.13); sending replies is
+Status: implemented, receive only (ARCHITECTURE 7.15); sending replies is
 not implemented (no UI to pick a message). Tests: `unit-msgref_parse` (reply
 parse, unquote, body setter), `unit-msgref` (known, unknown and foreign
 originals, code points, XHTML, correction order, room),
@@ -553,9 +553,9 @@ Acceptance:
   fallback with an invalid range is not cut; the quote only comes from the
   conversation of the reply; markup in the quoted text is not interpreted.
 
-## M14.5: Occupant id (XEP-0421) for message references (done)
+## M14.7: Occupant id (XEP-0421) for message references (done)
 
-Status: implemented (ARCHITECTURE 7.14). The author identity of corrections
+Status: implemented (ARCHITECTURE 7.16). The author identity of corrections
 moved into one function, `x2_correct_sender()`, that corrections,
 retractions and reactions share. Tests: `unit-msgref` (one identity across a
 nick change for all three, other occupant, absent on the original, ignored in

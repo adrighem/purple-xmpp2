@@ -3,7 +3,7 @@
  */
 /**
  * @file msgref_retract.c Retractions and moderations: who may take a message
- * back, and the notice that says so (XEP-0424, XEP-0425, ARCHITECTURE 7.12)
+ * back, and the notice that says so (XEP-0424, XEP-0425, ARCHITECTURE 7.14)
  */
 #include <string.h>
 
