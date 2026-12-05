@@ -482,9 +482,9 @@ Acceptance:
   `pidgin` and the same `purple-xmpp2` version; `purple-xmpp2` itself has no
   GTK dependency.
 
-## M14.1: Displayed synchronization, outgoing (XEP-0490) (done)
+## M14.8: Displayed synchronization, outgoing (XEP-0490) (done)
 
-Design in ARCHITECTURE 7.10. Helper `ext/mds.c` driven by the markers module,
+Design in ARCHITECTURE 7.17. Helper `ext/mds.c` driven by the markers module,
 pure builder `core/mds_proto.c`, account option `xmpp2_mds_sync`. Incoming
 sync is not possible with libpurple 2 (no way to clear a conversation's
 unread state from a prpl).
@@ -500,9 +500,9 @@ Acceptance:
 - Nothing is published with the account option off or when the account's
   disco#info lacks publish-options (`unit-mds_proto` for the payload).
 
-## M14.2: Spam reporting with blocking (XEP-0377) (done)
+## M14.9: Spam reporting with blocking (XEP-0377) (done)
 
-Design in ARCHITECTURE 7.11. Module `spam` (`ext/spam.c`), builder
+Design in ARCHITECTURE 7.18. Module `spam` (`ext/spam.c`), builder
 `core/spam_proto.c`, one new hook `buddy_menu` in the registry.
 
 Acceptance:

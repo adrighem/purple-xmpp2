@@ -961,7 +961,7 @@ the view was rebuilt; a contact that answers without the request caps
 a test hook (`XMPP2_TEST_HOOKS`, `XMPP2_TICKS_TEST_PEER`) sends a line and
 logs the view's text after each update.
 
-### 7.10 Displayed synchronization (XEP-0490), outgoing half (implemented)
+### 7.17 Displayed synchronization (XEP-0490), outgoing half (implemented)
 
 Helper `ext/mds.c`, called from `ext/markers.c`; no registry entry of its
 own (the state lives in the markers module's per-stream data, the module
@@ -1001,7 +1001,7 @@ window does not reset `unseen-count`, so it is published at the next reset
 (as in 7.5); the room's stanza-id is trusted only after the room's disco#info
 advertised `urn:xmpp:sid:0` or MAM (7.3). Test: `integration-mds`.
 
-### 7.11 Spam reporting with blocking (XEP-0377 and XEP-0191) (implemented)
+### 7.18 Spam reporting with blocking (XEP-0377 and XEP-0191) (implemented)
 
 Module `spam` (`ext/spam.c`, builder `core/spam_proto.c`), last in the
 registry; its inbound hook only observes (always `X2_PASS`) and may sit

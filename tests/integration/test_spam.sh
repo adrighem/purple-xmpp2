@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 purple-xmpp2 contributors
-# M14.2: spam reporting with blocking (XEP-0377 + XEP-0191). Run with:
+# M14.9: spam reporting with blocking (XEP-0377 + XEP-0191). Run with:
 #   PRPL=prpl-xmpp2 PLUGIN_DIR=build tests/integration/test_spam.sh
 # The harness (alice) reports bob (buddy menu) and carol (/spam); a second
 # alice resource reads the server's blocklist back. The test server

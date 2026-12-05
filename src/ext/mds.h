@@ -4,7 +4,7 @@
 /**
  * @file mds.h XEP-0490 Message Displayed Synchronization, outgoing half
  *
- * Helper of the markers module (ARCHITECTURE 7.10): it owns the state and
+ * Helper of the markers module (ARCHITECTURE 7.17): it owns the state and
  * the publication, markers.c calls it from its hooks and from the
  * conversation-updated handler.  There is no registry entry of its own.
  */

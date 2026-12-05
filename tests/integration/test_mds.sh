@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 purple-xmpp2 contributors
-# M14.1: XEP-0490 Message Displayed Synchronization, outgoing half. Run with:
+# M14.8: XEP-0490 Message Displayed Synchronization, outgoing half. Run with:
 #   PRPL=prpl-xmpp2 PLUGIN_DIR=build tests/integration/test_mds.sh
 # The harness (alice) focuses conversations; a second alice resource reads the
 # published PEP items back. MDS is an xmpp2 feature; with prpl-jabber the

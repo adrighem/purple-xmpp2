@@ -9,7 +9,7 @@
  * unseen count, signal conversation-updated) one "displayed" marker goes out
  * for the newest of them.  Incoming markers raise "xmpp2-marker".  The same
  * focus event (1:1 and rooms) also drives the XEP-0490 publication, whose
- * state is in ext/mds.c (ARCHITECTURE 7.10).
+ * state is in ext/mds.c (ARCHITECTURE 7.17).
  */
 #include "xmpp2_internal.h"
 
