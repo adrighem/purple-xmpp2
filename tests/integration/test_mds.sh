@@ -111,7 +111,7 @@ pass "focus publishes a room's stanza-id under the room JID"
 run_peer bob --do "send alice@localhost off1" >/dev/null
 run_harness alice --debug <<SCRIPT
 connect 30
-pref b:xmpp2_mds_sync=0
+pref b:mds_sync=0
 wait off1 20
 focus bob@localhost
 sleep 2

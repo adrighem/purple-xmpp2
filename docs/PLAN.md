@@ -510,7 +510,7 @@ Acceptance:
 Design in ARCHITECTURE 7.11. Module `ext/bookmarks*.c`, pure parsing and
 building in `core/bookmarks.c`. No inbound-chain position (it uses a PEP
 notification handler and libpurple blist signals). Account options
-`sync_bookmarks` (default on) and `bookmarks_group`.
+`bookmarks_sync` (default on) and `bookmarks_group`.
 
 Acceptance:
 - Bookmarks published by another device become saved chats of the account
@@ -624,7 +624,7 @@ Acceptance:
 ## M14.8: Displayed synchronization, outgoing (XEP-0490) (done)
 
 Design in ARCHITECTURE 7.17. Helper `ext/mds.c` driven by the markers module,
-pure builder `core/mds_proto.c`, account option `xmpp2_mds_sync`. Incoming
+pure builder `core/mds_proto.c`, account option `mds_sync`. Incoming
 sync is not possible with libpurple 2 (no way to clear a conversation's
 unread state from a prpl).
 
@@ -699,14 +699,14 @@ Acceptance:
 - `<unstyled/>`, XHTML-IM, error and headline messages are not styled; a
   correction is styled after its "corrected: " prefix; links with underscores
   stay intact (`integration-styling`).
-- Account option `message_styling` (on); the feature `urn:xmpp:styling:0` is
+- Account option `styling` (on); the feature `urn:xmpp:styling:0` is
   advertised exactly while it is on.
 - Sending is unchanged (XHTML-IM from Pidgin's formatting).
 
 ## M14.12: Direct TLS via SRV (XEP-0368) (done)
 
 `ext/directtls.c` (connect hook) and `core/srvmerge.c`; design in
-ARCHITECTURE 7.21. Account option `direct_tls_srv` (default on).
+ARCHITECTURE 7.21. Account option `direct_tls` (default on).
 
 Acceptance:
 - Without a connect server, `_xmpps-client._tcp` and `_xmpp-client._tcp`

@@ -330,7 +330,7 @@ bookmarks_account_options(GList **opts)
 	*opts = g_list_append(*opts, purple_account_option_bool_new(
 		_("Sync room bookmarks with the server"), X2_BM_OPT_SYNC, TRUE));
 	*opts = g_list_append(*opts, purple_account_option_string_new(
-		_("Group for synced room bookmarks"), X2_BM_OPT_GROUP,
+		_("Put synced room bookmarks in this group"), X2_BM_OPT_GROUP,
 		X2_BM_DEFAULT_GROUP));
 }
 

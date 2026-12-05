@@ -129,7 +129,7 @@ pass "rename and auto-join change published, removal retracted"
 run_peer alice \
 	--do "raw <iq type='set' id='gone'><pubsub xmlns='http://jabber.org/protocol/pubsub'><retract node='urn:xmpp:bookmarks:1' notify='true'><item id='$RC'/></retract></pubsub></iq>" \
 	--do "$(ok gone)" >/dev/null
-run_harness alice --pref b:sync_bookmarks=0 <<SCRIPT
+run_harness alice --pref b:bookmarks_sync=0 <<SCRIPT
 chat-add bmu-$TAG@$MUC alias=OnlyLocal
 connect 30
 sleep 3
@@ -139,7 +139,7 @@ expect-chat bmu-$TAG@$MUC alias=OnlyLocal synced=0
 expect-chat $RC alias=RoomC
 disconnect
 SCRIPT
-run_harness alice --pref b:sync_bookmarks=1 <<SCRIPT
+run_harness alice --pref b:bookmarks_sync=1 <<SCRIPT
 connect 30
 expect-chat $RC exists=0 timeout=20
 expect-chat bmu-$TAG@$MUC alias=OnlyLocal synced=1 timeout=10
@@ -150,7 +150,7 @@ server_state q4 "bmu-$TAG@$MUC" "$RL" "-$RC"
 pass "a retracted bookmark removes its synced chat; local chats are never deleted"
 
 # 5. The malformed bookmark of step 1 never became a chat.
-run_harness alice --pref b:sync_bookmarks=1 <<SCRIPT
+run_harness alice --pref b:bookmarks_sync=1 <<SCRIPT
 connect 30
 sleep 3
 expect-chat not-a-room-jid@$MUC exists=0

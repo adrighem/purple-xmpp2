@@ -69,7 +69,7 @@ pass "certificate checked against the domain"
 
 # 5. Option off: inherited SRV path (no records for localhost), domain:port.
 XMPP2_TEST_SRV="tls:localhost:$TLS:0:0" \
-	run_harness alice "${NOSRV[@]}" --pref b:direct_tls_srv=0 <<SCRIPT
+	run_harness alice "${NOSRV[@]}" --pref b:direct_tls=0 <<SCRIPT
 connect 30
 no-debug cat=xmpp2-directtls timeout=1 text=trying
 SCRIPT

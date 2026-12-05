@@ -39,7 +39,7 @@
 #include "ext/ext.h"
 
 #define X2_DBG "xmpp2-directtls"
-#define OPT_DIRECT_TLS "direct_tls_srv"
+#define OPT_DIRECT_TLS "direct_tls"
 
 #ifdef XMPP2_TEST_HOOKS
 /* Test hook (cmake -DXMPP2_TEST_HOOKS=ON only): replaces both SRV answers,

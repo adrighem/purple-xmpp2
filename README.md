@@ -112,13 +112,13 @@ transfer proxies, custom smileys), the Advanced tab has:
 | Show delivery and read notices | off | Prints "Message delivered." style lines in the conversation |
 | Allow unencrypted file upload | off | `allow_plain_http_upload`; permits `http://` upload slots |
 | Resume the session after a network drop | on | `sm_resume`; XEP-0198 resumption as a silent reconnect |
-| Sync room bookmarks with the server | on | `sync_bookmarks`; see [Room bookmarks](#room-bookmarks) |
-| Group for synced room bookmarks | Bookmarks | `bookmarks_group`; buddy list group for chats created by the sync |
-| Sync read state to other devices | on | `xmpp2_mds_sync`; publishes what you read (XEP-0490), outgoing only |
-| Show message styling in received messages | on | `message_styling`; XEP-0393 |
+| Sync room bookmarks with the server | on | `bookmarks_sync`; see [Room bookmarks](#room-bookmarks) |
+| Put synced room bookmarks in this group | Bookmarks | `bookmarks_group`; buddy list group for chats created by the sync |
+| Sync read state to other devices | on | `mds_sync`; publishes what you read (XEP-0490), outgoing only |
+| Show message styling in received messages | on | `styling`; XEP-0393 |
 | Show images from links inline (contacts) | on | `inline_images`; roster contacts and your own messages |
 | Show images from links inline (rooms) | off | `inline_images_rooms`; room occupants |
-| Largest inline image (KiB) | 5120 | `inline_images_max_kib`; 16 to 32768 |
+| Limit inline images to this size (KiB) | 5120 | `inline_images_max_kib`; 16 to 32768 |
 
 ### Room bookmarks
 
@@ -135,8 +135,8 @@ deleted because its bookmark was removed elsewhere if the sync created or
 published it; the server's values win when both sides differ. A chat you
 remove while the account is offline comes back at the next login, because the
 server still has its bookmark: remove chats while connected.
-| Tell server when idle (save bandwidth) | on | `csi`; XEP-0352 inactive while idle or away |
-| Use Direct TLS via SRV when available | on | `direct_tls_srv`; XEP-0368, only when no connect server is set and "Use old-style SSL" is off |
+| Tell the server when idle (save bandwidth) | on | `csi`; XEP-0352 inactive while idle or away |
+| Use Direct TLS via SRV when available | on | `direct_tls`; XEP-0368, only when no connect server is set and "Use old-style SSL" is off |
 
 ### Limitations
 

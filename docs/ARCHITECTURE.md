@@ -1086,7 +1086,7 @@ The saved chats (`PurpleChat`) of an account are its bookmarks: components
 and Pidgin's `gtk-autojoin` node setting as the auto-join flag (the UI shows
 it; Pidgin joins such chats at sign-on).  A chat the sync created or
 published carries the node setting `xmpp2-bookmark`.  Option
-`sync_bookmarks` (default on) switches the module off, `bookmarks_group`
+`bookmarks_sync` (default on) switches the module off, `bookmarks_group`
 names the group for new chats.
 
 - Mode: at `session_ready` the account's PEP service decides (`pubsub/pep`
@@ -1345,7 +1345,7 @@ groupchat), with publish-options `pubsub#persist_items=true`,
 `pubsub#access_model=whitelist` (`core/mds_proto.c`, unit tested).
 
 It is sent only if (a) the account option "Sync read state to other devices"
-(`xmpp2_mds_sync`, default on) is set, (b) the disco#info of our own account
+(`mds_sync`, default on) is set, (b) the disco#info of our own account
 lists `http://jabber.org/protocol/pubsub#publish-options` (arrives through
 `server_info` from our bare JID, so a foreign entity cannot switch it on),
 (c) a trusted stanza-id is known, (d) it differs from the last one published
@@ -1547,7 +1547,7 @@ Not styled: messages of type `error` and `headline`; messages with
 `<unstyled xmlns='urn:xmpp:styling:0'/>` (the sender says the text only
 looks like styling, as with `> _ <`); messages with an XHTML-IM `<html/>`
 (its own formatting is shown, the plain body is the fallback); everything when
-the account option `message_styling` (default on) is off. Disco: the feature
+the account option `styling` (default on) is off. Disco: the feature
 `urn:xmpp:styling:0` is advertised (the XEP says receivers MUST) while the
 option is on, through the per-stream enabled callback of
 `jabber_add_feature()`, so it changes the entity capabilities hash only when
@@ -1569,7 +1569,7 @@ correction, option off and the disco feature).
 
 `ext/directtls.c` implements the `connect` hook (5). It acts only when no
 connect server is configured, "Use old-style SSL" is off, libpurple has SSL
-support and the account option `direct_tls_srv` ("Use Direct TLS via SRV
+support and the account option `direct_tls` ("Use Direct TLS via SRV
 when available", default on) is set; otherwise the inherited
 `_xmpp-client._tcp` path runs unchanged.
 
@@ -1682,7 +1682,7 @@ SHA-256 equals libpurple's fingerprint.
 
 ### 7.23 Client state indication (XEP-0352)
 
-`ext/csi.c`, account option `csi` ("Tell server when idle (save
+`ext/csi.c`, account option `csi` ("Tell the server when idle (save
 bandwidth)", default on). `stream_features` notes
 `<csi xmlns='urn:xmpp:csi:0'/>` (our server's post-auth features; once
 seen it stays set for the `JabberStream`). `presence_update` (5) runs on

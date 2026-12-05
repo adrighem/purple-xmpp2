@@ -35,7 +35,7 @@
 #define X2_NS_STYLING "urn:xmpp:styling:0"
 
 /* Account option: show XEP-0393 styling in received messages (default on) */
-#define X2_STYLING_OPT "message_styling"
+#define X2_STYLING_OPT "styling"
 
 static gboolean
 styling_enabled(JabberStream *js)

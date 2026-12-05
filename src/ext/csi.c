@@ -62,7 +62,7 @@ static void
 csi_account_options(GList **opts)
 {
 	*opts = g_list_append(*opts, purple_account_option_bool_new(
-		_("Tell server when idle (save bandwidth)"), OPT_CSI, TRUE));
+		_("Tell the server when idle (save bandwidth)"), OPT_CSI, TRUE));
 }
 
 static void

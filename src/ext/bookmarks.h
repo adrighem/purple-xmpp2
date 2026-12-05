@@ -22,7 +22,7 @@
 #define X2_BM_DEBUG "xmpp2-bookmarks"
 
 /* Account options */
-#define X2_BM_OPT_SYNC "sync_bookmarks"
+#define X2_BM_OPT_SYNC "bookmarks_sync"
 #define X2_BM_OPT_GROUP "bookmarks_group"
 #define X2_BM_DEFAULT_GROUP "Bookmarks"
 

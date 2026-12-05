@@ -437,7 +437,7 @@ inlineimg_account_options(GList **opts)
 		_("Show images from links inline (rooms)"),
 		X2_IMG_OPT_ROOMS, FALSE));
 	*opts = g_list_append(*opts, purple_account_option_int_new(
-		_("Largest inline image (KiB)"), X2_IMG_OPT_MAX_KIB,
+		_("Limit inline images to this size (KiB)"), X2_IMG_OPT_MAX_KIB,
 		X2_IMG_DEFAULT_MAX_KIB));
 }
 

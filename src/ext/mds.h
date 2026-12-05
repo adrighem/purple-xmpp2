@@ -18,7 +18,7 @@
 #include "ext/msgctx.h"
 
 /** Account option: publish what we read to our other devices. */
-#define X2_PREF_MDS "xmpp2_mds_sync"
+#define X2_PREF_MDS "mds_sync"
 
 /** Publish at most once per this many seconds per conversation. */
 #define X2_MDS_THROTTLE_SEC 5

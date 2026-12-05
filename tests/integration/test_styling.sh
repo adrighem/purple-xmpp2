@@ -83,7 +83,7 @@ pass "<unstyled/> and XHTML-IM are left alone; a correction is styled after its 
 peer_bg "$WORK/bob3.log" bob --stay 40 --do "sleep 6" \
 	--do "$(msg o1 '*bold*')" --do "disco alice@localhost/harness"
 BOB_PID=$PEER_PID
-run_harness alice --pref b:message_styling=1 <<'SCRIPT'
+run_harness alice --pref b:styling=1 <<'SCRIPT'
 connect 30
 expect-ev timeout=20 kind=recv htmleq=<b>*bold*</b>
 sleep 3
@@ -96,7 +96,7 @@ kill "$BOB_PID" 2>/dev/null || true
 peer_bg "$WORK/bob4.log" bob --stay 40 --do "sleep 6" \
 	--do "$(msg o2 '*bold*')" --do "disco alice@localhost/harness"
 BOB_PID=$PEER_PID
-run_harness alice --pref b:message_styling=0 <<'SCRIPT'
+run_harness alice --pref b:styling=0 <<'SCRIPT'
 connect 30
 expect-ev timeout=20 kind=recv htmleq=*bold*
 sleep 3
