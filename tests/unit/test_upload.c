@@ -418,6 +418,42 @@ test_message(void)
 	xmlnode_free(m);
 }
 
+/* Hosts that name this machine or a private network (7.19 redirects and
+ * first URLs of inline images) */
+static void
+test_host_is_local(void)
+{
+	static const char *const local[] = {
+		"localhost", "LocalHost", "localhost.", "a.localhost", "a.b.LOCALHOST.",
+		"localhost.localdomain", "ip6-localhost", "ip6-loopback", "",
+		"127.0.0.1", "127.255.255.254", "127.1", "0x7f.0.0.1", "0177.0.0.1",
+		"2130706433", "0x7f000001", "0.0.0.0", "0.1.2.3",
+		"10.0.0.1", "10.255.255.255", "172.16.0.1", "172.31.255.255",
+		"192.168.0.1", "192.168.255.255", "169.254.0.1", "169.254.169.254",
+		"100.64.0.1", "100.127.255.255", "224.0.0.1", "255.255.255.255",
+		"::", "::1", "fc00::1", "fd12:3456::1", "fe80::1", "febf::1",
+		"fe80::1%eth0", "::ffff:127.0.0.1", "::ffff:10.0.0.1",
+		"::ffff:192.168.1.1", "::127.0.0.1", "1.2.3.4.5", "999.1.1.1", NULL
+	};
+	static const char *const pub[] = {
+		"example.org", "a.example", "localhost.example", "notlocalhost",
+		"localhostx", "x-localhost", "8.8.8.8", "93.184.216.34", "1.1.1.1",
+		"172.15.255.255", "172.32.0.0", "100.63.255.255", "100.128.0.0",
+		"169.253.0.1", "192.167.0.1", "192.169.0.1", "223.255.255.255",
+		"2001:db8::1", "2606:4700::1111", "fec0::1", "fbff::1",
+		"::ffff:8.8.8.8", "1.2.3", "1password.example", "10.example.org", NULL
+	};
+	int i;
+
+	for (i = 0; local[i] != NULL; i++)
+		if (!x2_upload_host_is_local(local[i]))
+			g_error("expected local: [%s]", local[i]);
+	for (i = 0; pub[i] != NULL; i++)
+		if (x2_upload_host_is_local(pub[i]))
+			g_error("expected public: [%s]", pub[i]);
+	g_assert_true(x2_upload_host_is_local(NULL));
+}
+
 int
 main(int argc, char **argv)
 {
@@ -425,6 +461,7 @@ main(int argc, char **argv)
 	g_test_add_func("/upload/disco/max-size", test_disco_max_size);
 	g_test_add_func("/upload/disco/absent-and-foreign",
 		test_disco_no_feature_no_size_foreign_form);
+	g_test_add_func("/upload/host-is-local", test_host_is_local);
 	g_test_add_func("/upload/size", test_size_checks);
 	g_test_add_func("/upload/filename-mime", test_filename_and_mime);
 	g_test_add_func("/upload/request", test_request);

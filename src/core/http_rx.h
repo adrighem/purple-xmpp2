@@ -20,6 +20,7 @@
 
 typedef struct {
 	gboolean allow_http;     /* follow redirects to http:// URLs */
+	gboolean allow_local;    /* follow redirects to local and private hosts */
 	guint64 max_body;        /* bytes; a longer body fails */
 	/* Content-Type vetting before the body is read; NULL accepts any.
 	 * The type is lower case without parameters, NULL when absent. */

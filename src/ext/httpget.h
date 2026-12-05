@@ -25,6 +25,8 @@ typedef struct X2HttpGet X2HttpGet;
 
 typedef struct {
 	gboolean allow_http;     /* also fetch (and follow to) http:// URLs */
+	gboolean allow_local;    /* also fetch (and follow to) local and private
+	                          * hosts: tests only, see core/http_get.h */
 	guint64 max_body;        /* bytes; more fails the request */
 	/* Content-Type vetting before the body is read; NULL accepts any.
 	 * The type is lower case without parameters, NULL when absent. */

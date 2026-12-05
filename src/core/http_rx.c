@@ -132,7 +132,8 @@ rx_got_head(X2HttpRx *rx)
 			return rx_fail(rx, "too many redirects");
 		x2_upload_url_clear(&rx->next);
 		if (!x2_http_redirect_target(&rx->url, h->location,
-		                             rx->opts.allow_http, &rx->next))
+		                             rx->opts.allow_http, rx->opts.allow_local,
+		                             &rx->next))
 			return rx_fail(rx, "redirect target unusable or not allowed");
 		return X2_HTTP_RX_REDIRECT;
 	}

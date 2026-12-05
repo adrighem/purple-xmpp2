@@ -72,14 +72,20 @@ char *x2_http_resolve_location(const X2UploadUrl *base, const char *location);
 
 /**
  * The URL a redirect leads to: x2_http_resolve_location() and the URL
- * parser, plus the scheme policy.  http is only followed (to) if
- * @a allow_http, so a redirect never downgrades an https fetch.  Free
+ * parser, plus the policy.  http is only followed (to) if @a allow_http, so
+ * a redirect never downgrades an https fetch.  A target whose host is
+ * local or private (x2_upload_host_is_local(): localhost, loopback,
+ * private, link-local, CGNAT and unique-local addresses) is refused unless
+ * @a allow_local (a test hook), so an image host cannot make us send a GET
+ * into the user's network.  No port hopping: the target uses the default
+ * port of its scheme, or the port of @a base if it is the same host.  Free
  * @a out with x2_upload_url_clear().
  *
  * @return TRUE and @a out, or FALSE (@a out is cleared).
  */
 gboolean x2_http_redirect_target(const X2UploadUrl *base, const char *location,
-                                 gboolean allow_http, X2UploadUrl *out);
+                                 gboolean allow_http, gboolean allow_local,
+                                 X2UploadUrl *out);
 
 typedef enum {
 	X2_HTTP_CHUNK_MORE,    /* feed more */

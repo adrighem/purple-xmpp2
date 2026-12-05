@@ -54,12 +54,16 @@ typedef enum {
  * or http if @a allow_http, with an image file extension (.png, .jpg, .jpeg,
  * .gif, .webp, case-insensitive, in the path): anything else, such as
  * aesgcm:// (encrypted media is lurch's), is not fetched, so that arbitrary
- * links are never probed.
+ * links are never probed.  A link to a local or private host (localhost,
+ * loopback, private, link-local, CGNAT or unique-local address, see
+ * x2_upload_host_is_local()) is refused unless @a allow_local (tests only):
+ * a link in a message must not make us send a request into the user's
+ * network.
  *
  * @return The link to fetch (newly allocated), or NULL.
  */
 char *x2_img_candidate(const char *body, const char *oob_url,
-                       gboolean allow_http);
+                       gboolean allow_http, gboolean allow_local);
 
 /** The size cap in bytes for the account option value (clamped, KiB). */
 guint64 x2_img_max_bytes(int kib);

@@ -16,7 +16,7 @@
 static void
 cand(const char *body, const char *oob, gboolean http, const char *expect)
 {
-	char *r = x2_img_candidate(body, oob, http);
+	char *r = x2_img_candidate(body, oob, http, FALSE);
 
 	g_assert_cmpstr(r, ==, expect);
 	g_free(r);
@@ -56,6 +56,34 @@ test_candidate_rejected(void)
 	cand("", NULL, FALSE, NULL);
 	cand("   ", NULL, FALSE, NULL);
 	cand("", "", FALSE, NULL);
+}
+
+/* A link to the user's own network is no candidate, whatever the sender says */
+static void
+test_candidate_local(void)
+{
+	static const char *const local[] = {
+		"https://localhost/a.png", "https://127.0.0.1/a.png",
+		"https://127.0.0.1:8443/a.png", "https://10.0.0.5/a.png",
+		"https://192.168.1.1/a.png", "https://169.254.169.254/a.png",
+		"https://LOCALHOST./a.png", "https://x.y.localhost/a.png", NULL
+	};
+	int i;
+
+	for (i = 0; local[i] != NULL; i++) {
+		char *r = x2_img_candidate(local[i], NULL, TRUE, FALSE);
+
+		g_assert_null(r);
+		/* also as the only OOB url */
+		r = x2_img_candidate(NULL, local[i], TRUE, FALSE);
+		g_assert_null(r);
+		/* the test hook lets it through */
+		r = x2_img_candidate(local[i], NULL, TRUE, TRUE);
+		g_assert_nonnull(r);
+		g_free(r);
+	}
+	cand("https://93.184.216.34/a.png", NULL, FALSE,
+	     "https://93.184.216.34/a.png");
 }
 
 static void
@@ -518,6 +546,7 @@ main(int argc, char **argv)
 	x2_test_init(&argc, &argv);
 	g_test_add_func("/inline_img/candidate/basic", test_candidate_basic);
 	g_test_add_func("/inline_img/candidate/rejected", test_candidate_rejected);
+	g_test_add_func("/inline_img/candidate/local", test_candidate_local);
 	g_test_add_func("/inline_img/candidate/scheme", test_candidate_scheme);
 	g_test_add_func("/inline_img/candidate/extension", test_candidate_extension);
 	g_test_add_func("/inline_img/candidate/hostile", test_candidate_hostile);

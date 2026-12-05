@@ -249,18 +249,28 @@ x2_http_resolve_location(const X2UploadUrl *base, const char *location)
 
 gboolean
 x2_http_redirect_target(const X2UploadUrl *base, const char *location,
-                        gboolean allow_http, X2UploadUrl *out)
+                        gboolean allow_http, gboolean allow_local,
+                        X2UploadUrl *out)
 {
 	char *next = x2_http_resolve_location(base, location);
 	gboolean ok = next != NULL && x2_upload_url_parse(next, out, NULL);
 
 	g_free(next);
-	if (ok && !out->https && !allow_http) {
-		x2_upload_url_clear(out);
+	if (ok && !out->https && !allow_http)
 		ok = FALSE;
-	}
-	if (!ok)
+	/* a redirect must not aim the request at the user's own network */
+	if (ok && !allow_local && x2_upload_host_is_local(out->host))
+		ok = FALSE;
+	/* no port hopping: the default port of the scheme, or the port the
+	 * request already went to on the same host (no probing of odd ports) */
+	if (ok && out->port != (out->https ? 443 : 80) &&
+	    !(out->port == base->port &&
+	      g_ascii_strcasecmp(out->host, base->host) == 0))
+		ok = FALSE;
+	if (!ok) {
+		x2_upload_url_clear(out);
 		memset(out, 0, sizeof(*out));
+	}
 	return ok;
 }
 

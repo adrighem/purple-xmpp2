@@ -96,7 +96,10 @@ on **Show images from links inline (rooms)**. Other links, links inside a
 sentence and other file types stay plain links. Only PNG, JPEG, GIF and WebP
 are accepted, checked by content, up to the size limit and at most 24 megapixels;
 `https` only (plain `http` needs **Allow unencrypted file upload**), at most
-three redirects, never to `http`. After a catch-up of many messages only the
+three redirects, never to `http` and never to another port. Links to this
+machine or your own network (`localhost`, `127.0.0.1`, `192.168.x.x`, `10.x.x.x`
+and the like) are never fetched, so a link cannot make the client poke at your
+router or a local service. After a catch-up of many messages only the
 newest ten pictures are fetched. Encrypted media (`aesgcm://`) is not touched.
 Needs a server certificate libpurple trusts, as for uploads.
 

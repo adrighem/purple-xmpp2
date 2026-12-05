@@ -203,6 +203,23 @@ job_done(gpointer data, GByteArray *body, const char *error)
 		pump(st);
 }
 
+/*
+ * Links to local and private hosts are never fetched (7.19): a link from a
+ * contact or a room must not make us send a request into the user's network.
+ * The integration tests fetch from the test server on localhost, so a build
+ * with test hooks (never a release build) allows it with
+ * XMPP2_TEST_ALLOW_LOCAL_IMG=1.
+ */
+static gboolean
+local_ok(void)
+{
+#ifdef XMPP2_TEST_HOOKS
+	return purple_strequal(g_getenv("XMPP2_TEST_ALLOW_LOCAL_IMG"), "1");
+#else
+	return FALSE;
+#endif
+}
+
 /* Starts @a job; frees it and returns FALSE if the fetch cannot start. */
 static gboolean
 job_start(ImgState *st, Job *job)
@@ -213,6 +230,7 @@ job_start(ImgState *st, Job *job)
 
 	opts.allow_http = purple_account_get_bool(account,
 	                                          X2_UPLOAD_OPT_PLAIN_HTTP, FALSE);
+	opts.allow_local = local_ok();
 	opts.max_body = x2_img_max_bytes(purple_account_get_int(account,
 		X2_IMG_OPT_MAX_KIB, X2_IMG_DEFAULT_MAX_KIB));
 	opts.type_ok = type_ok;
@@ -372,7 +390,7 @@ inlineimg_inbound(JabberStream *js, X2Msg *m)
 	body = child_text(m->msg, "body", NS_XMPP_CLIENT);
 	oob = oob_url_of(m->msg);
 	url = x2_img_candidate(body, oob, purple_account_get_bool(account,
-		X2_UPLOAD_OPT_PLAIN_HTTP, FALSE));
+		X2_UPLOAD_OPT_PLAIN_HTTP, FALSE), local_ok());
 	g_free(body);
 	g_free(oob);
 	if (url == NULL)
@@ -402,7 +420,7 @@ inlineimg_outbound(JabberStream *js, xmlnode *message, X2Out *o)
 	body = child_text(message, "body", NULL);
 	oob = oob_url_of(message);
 	url = x2_img_candidate(body, oob, purple_account_get_bool(account,
-		X2_UPLOAD_OPT_PLAIN_HTTP, FALSE));
+		X2_UPLOAD_OPT_PLAIN_HTTP, FALSE), local_ok());
 	g_free(body);
 	g_free(oob);
 	if (url == NULL)

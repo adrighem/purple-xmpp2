@@ -1422,6 +1422,28 @@ also keeps link-preview style tracking out. `aesgcm://` (OMEMO media) is not
 `https` and is left to lurch. Messages of type `error` and `headline` are
 skipped.
 
+Where links may point: never at this machine or a private network. A link
+whose host is `localhost` or `*.localhost`, or an IP literal in 0/8, 10/8,
+100.64/10 (CGNAT), 127/8, 169.254/16 (link-local, cloud metadata),
+172.16/12, 192.168/16, multicast and reserved IPv4 space, `::`, `::1`,
+fc00::/7, fe80::/10 and their IPv4-mapped forms (any spelling the resolver
+reads: `127.1`, `0x7f.0.0.1`, `2130706433`; a numeric host that is no valid
+address is refused too) is no candidate (`x2_upload_host_is_local()`), and
+the same test applies to the first URL in `x2_http_get_start()` and to the
+target of every redirect, so an image host or a sender cannot make a blind GET
+reach a router, a printer or a local service, or make libpurple's certificate
+prompt show a host the sender chose. Redirects also may not hop ports: the
+target uses the default port of its scheme, or the port the request is
+already on if it is the same host. Test hook (`-DXMPP2_TEST_HOOKS=ON`):
+`XMPP2_TEST_ALLOW_LOCAL_IMG=1` lifts the host test, because the integration
+tests fetch from the Prosody on localhost (they skip without the hooks).
+Limits: a public name that resolves to a private address (DNS rebinding)
+is not caught, because libpurple's proxy connect does not give the resolved
+address; and libpurple 2 has no per-connection switch to make its TLS
+certificate verification non-interactive, so an untrusted certificate of a
+public image host still makes libpurple ask the user (the same as for
+uploads).
+
 Whose links (privacy: a fetch tells the image server our address, and the
 account proxy applies as for every other connection): option
 `inline_images` (default on) covers 1:1 messages from contacts in the buddy
@@ -1494,10 +1516,9 @@ Known limits: a picture a link points to is fetched once per message (no
 cache); no animation control or size hint (Pidgin scales large images);
 extension-less links and other media (video, audio, PDF) stay plain links;
 a link inside a sentence, or two links, stay plain; the picture is not in
-the log and not shown again when history is reopened; a self-hosted image
-server on the local network is fetched like any other (the link came from a
-contact in your roster, or from you). Tests: `unit-inline_img`,
-`unit-http_get`, `integration-inline_images` (Prosody `http_file_share` over
+the log and not shown again when history is reopened; an image
+server on the local network or on this machine is not fetched (see above).
+Tests: `unit-inline_img`, `unit-upload` (host classifier), `unit-http_get`, `integration-inline_images` (Prosody `http_file_share` over
 https: contact, stranger, fake image, size cap, own message from another
 device, MAM catch-up with the queue, rooms, sign-off with fetches running).
 
@@ -1792,7 +1813,11 @@ never sent before the roster (the hook only runs while connected).
   linear scans: the opener look-back is capped at three directives, a timed
   unit test feeds 64 KiB of hostile directive soup).
 - Inline images (7.19): fetch only for contacts in the roster and our own
-  messages (rooms by option, default off); the body must be exactly the
+  messages (rooms by option, default off); never from a local or private
+  host (localhost, loopback, RFC 1918, link-local, CGNAT, unique-local), in
+  the first URL and in every redirect target, and no port hopping on a
+  redirect (DNS rebinding and the interactive TLS prompt of libpurple 2
+  remain, see 7.19); the body must be exactly the
   one link (and equal to the OOB url if there is one); https only unless
   the plaintext option is on, also across redirects (three at most); a
   size cap, a deadline and a pixel cap; magic bytes and header size checked

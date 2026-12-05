@@ -377,7 +377,14 @@ x2_http_get_start(PurpleAccount *account, const char *url,
 		x2_upload_url_clear(&parsed);
 		return NULL;
 	}
+	if (!opts->allow_local && x2_upload_host_is_local(parsed.host)) {
+		g_set_error_literal(error, X2_UPLOAD_ERROR, X2_UPLOAD_ERROR_URL,
+		                    "local or private host refused");
+		x2_upload_url_clear(&parsed);
+		return NULL;
+	}
 	rxo.allow_http = opts->allow_http;
+	rxo.allow_local = opts->allow_local;
 	rxo.max_body = opts->max_body;
 	rxo.type_ok = opts->type_ok;
 	rxo.max_redirects = opts->max_redirects;

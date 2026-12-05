@@ -286,32 +286,88 @@ test_redirect_target(void)
 	g_assert_true(x2_upload_url_parse("https://a.example/x.png", &base, NULL));
 	/* https to https, to another host, or by path */
 	g_assert_true(x2_http_redirect_target(&base, "https://b.example/y.png",
-	                                      FALSE, &out));
+	                                      FALSE, FALSE, &out));
 	g_assert_cmpstr(out.host, ==, "b.example");
 	x2_upload_url_clear(&out);
-	g_assert_true(x2_http_redirect_target(&base, "/z.png", FALSE, &out));
+	g_assert_true(x2_http_redirect_target(&base, "/z.png", FALSE, FALSE, &out));
 	g_assert_cmpstr(out.host, ==, "a.example");
 	g_assert_true(out.https);
 	x2_upload_url_clear(&out);
 	/* never a downgrade unless plain http is allowed */
 	g_assert_false(x2_http_redirect_target(&base, "http://b.example/y.png",
-	                                       FALSE, &out));
+	                                       FALSE, FALSE, &out));
 	g_assert_null(out.host);
 	g_assert_true(x2_http_redirect_target(&base, "http://b.example/y.png",
-	                                      TRUE, &out));
+	                                      TRUE, FALSE, &out));
 	g_assert_false(out.https);
 	x2_upload_url_clear(&out);
 	/* a plain-http base with a relative target stays http (allowed) */
 	x2_upload_url_clear(&base);
 	g_assert_true(x2_upload_url_parse("http://a.example/x.png", &base, NULL));
-	g_assert_false(x2_http_redirect_target(&base, "/z.png", FALSE, &out));
-	g_assert_true(x2_http_redirect_target(&base, "/z.png", TRUE, &out));
+	g_assert_false(x2_http_redirect_target(&base, "/z.png", FALSE, FALSE, &out));
+	g_assert_true(x2_http_redirect_target(&base, "/z.png", TRUE, FALSE, &out));
 	x2_upload_url_clear(&out);
 	/* junk */
-	g_assert_false(x2_http_redirect_target(&base, "ftp://x/y.png", TRUE, &out));
-	g_assert_false(x2_http_redirect_target(&base, "https://u:p@x/y.png", TRUE,
+	g_assert_false(x2_http_redirect_target(&base, "ftp://x/y.png", TRUE, FALSE, &out));
+	g_assert_false(x2_http_redirect_target(&base, "https://u:p@x/y.png", TRUE, FALSE,
 	                                       &out));
-	g_assert_false(x2_http_redirect_target(&base, NULL, TRUE, &out));
+	g_assert_false(x2_http_redirect_target(&base, NULL, TRUE, FALSE, &out));
+	x2_upload_url_clear(&base);
+}
+
+/* A redirect must not aim us at the user's network, and must not hop ports */
+static void
+test_redirect_local_and_ports(void)
+{
+	X2UploadUrl base, out;
+	static const char *const bad[] = {
+		"https://127.0.0.1/a.png", "https://127.1/a.png",
+		"https://localhost/a.png", "https://x.localhost/a.png",
+		"https://10.1.2.3/a.png", "https://192.168.0.1/a.png",
+		"https://172.16.0.9/a.png", "https://169.254.169.254/a.png",
+		"https://100.64.0.1/a.png", "https://0.0.0.0/a.png",
+		"https://2130706433/a.png",
+		/* a non-default port that is not the one we are on */
+		"https://b.example:8443/a.png", "https://a.example:8443/a.png",
+		NULL
+	};
+	int i;
+
+	g_assert_true(x2_upload_url_parse("https://a.example/x.png", &base, NULL));
+	for (i = 0; bad[i] != NULL; i++) {
+		g_assert_false(x2_http_redirect_target(&base, bad[i], TRUE, FALSE, &out));
+		g_assert_null(out.host);
+	}
+	/* a local target is followed when the test hook says so */
+	g_assert_true(x2_http_redirect_target(&base, "https://127.0.0.1/a.png",
+	                                      FALSE, TRUE, &out));
+	x2_upload_url_clear(&out);
+	/* public IP literals, 172.32 and 100.128 are not private */
+	g_assert_true(x2_http_redirect_target(&base, "https://93.184.216.34/a.png",
+	                                      FALSE, FALSE, &out));
+	x2_upload_url_clear(&out);
+	g_assert_true(x2_http_redirect_target(&base, "https://172.32.0.1/a.png",
+	                                      FALSE, FALSE, &out));
+	x2_upload_url_clear(&out);
+	x2_upload_url_clear(&base);
+
+	/* the same host keeps its non-default port, relative targets too */
+	g_assert_true(x2_upload_url_parse("https://a.example:8443/x.png", &base,
+	                                  NULL));
+	g_assert_true(x2_http_redirect_target(&base, "/y.png", FALSE, FALSE, &out));
+	g_assert_cmpint(out.port, ==, 8443);
+	x2_upload_url_clear(&out);
+	g_assert_true(x2_http_redirect_target(&base, "https://A.example:8443/y.png",
+	                                      FALSE, FALSE, &out));
+	x2_upload_url_clear(&out);
+	g_assert_false(x2_http_redirect_target(&base, "https://a.example:9443/y.png",
+	                                       FALSE, FALSE, &out));
+	g_assert_false(x2_http_redirect_target(&base, "https://b.example:8443/y.png",
+	                                       FALSE, FALSE, &out));
+	/* the default port is fine, for any host */
+	g_assert_true(x2_http_redirect_target(&base, "https://b.example/y.png",
+	                                      FALSE, FALSE, &out));
+	x2_upload_url_clear(&out);
 	x2_upload_url_clear(&base);
 }
 
@@ -645,12 +701,12 @@ test_rx_redirects(void)
 
 	/* to another host, then on to an absolute path of that host */
 	g_assert_cmpint(rx_feed(rx, "HTTP/1.1 302 Found" CRLF
-	                        "Location: https://b.example:8443/y.png" CRLF
+	                        "Location: https://b.example/y.png" CRLF
 	                        "Content-Length: 0" CRLF CRLF, 100), ==,
 	                X2_HTTP_RX_REDIRECT);
 	t = x2_http_rx_target(rx);
 	g_assert_cmpstr(t->host, ==, "b.example");
-	g_assert_cmpint(t->port, ==, 8443);
+	g_assert_cmpint(t->port, ==, 443);
 	g_assert_cmpstr(x2_http_rx_url(rx)->host, ==, "a.example");
 	x2_http_rx_follow(rx);
 	g_assert_cmpstr(x2_http_rx_url(rx)->host, ==, "b.example");
@@ -658,7 +714,7 @@ test_rx_redirects(void)
 	                        "Location: /z.png" CRLF CRLF, 100), ==,
 	                X2_HTTP_RX_REDIRECT);
 	g_assert_cmpstr(x2_http_rx_target(rx)->path, ==, "/z.png");
-	g_assert_cmpint(x2_http_rx_target(rx)->port, ==, 8443);
+	g_assert_cmpint(x2_http_rx_target(rx)->port, ==, 443);
 	x2_http_rx_follow(rx);
 	/* the answer to the last request */
 	g_assert_cmpint(rx_feed(rx, "HTTP/1.1 200 OK" CRLF "Content-Length: 2"
@@ -703,6 +759,18 @@ test_rx_redirect_policy(void)
 	                ==, X2_HTTP_RX_FAIL);
 	x2_http_rx_free(rx);
 
+	/* never into the user's network, not even by absolute URL */
+	rx = rx_new("https://a.example/x.png", TRUE, 100, NULL);
+	g_assert_cmpint(rx_feed(rx, "HTTP/1.1 302 Found" CRLF
+	                        "Location: https://192.168.1.1/x.png" CRLF CRLF,
+	                        100), ==, X2_HTTP_RX_FAIL);
+	x2_http_rx_free(rx);
+	rx = rx_new("https://a.example/x.png", TRUE, 100, NULL);
+	g_assert_cmpint(rx_feed(rx, "HTTP/1.1 302 Found" CRLF
+	                        "Location: http://localhost:8080/x.png" CRLF CRLF,
+	                        100), ==, X2_HTTP_RX_FAIL);
+	x2_http_rx_free(rx);
+
 	/* a loop ends after three redirects */
 	rx = rx_new("https://a.example/x.png", FALSE, 100, NULL);
 	for (i = 0; i < 3; i++) {
@@ -736,6 +804,8 @@ main(int argc, char **argv)
 	g_test_add_func("/http_get/request", test_request);
 	g_test_add_func("/http_get/resolve-location", test_resolve_location);
 	g_test_add_func("/http_get/redirect-target", test_redirect_target);
+	g_test_add_func("/http_get/redirect-local-ports",
+	                test_redirect_local_and_ports);
 	g_test_add_func("/http_get/rx/length-any-split", test_rx_length_any_split);
 	g_test_add_func("/http_get/rx/chunked-eof", test_rx_chunked_and_eof);
 	g_test_add_func("/http_get/rx/truncated", test_rx_truncated);

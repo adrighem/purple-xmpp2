@@ -16,6 +16,10 @@ if [[ "$PRPL" != "prpl-xmpp2" ]]; then
 	echo "SKIP: inline images are an xmpp2 feature (PRPL=$PRPL)"
 	exit 77
 fi
+# The test server is on localhost, which the plugin refuses to fetch from
+# (7.19); the build with test hooks allows it on request.
+test_hooks_enabled || { echo "SKIP: local fetch needs -DXMPP2_TEST_HOOKS=ON"; exit 77; }
+export XMPP2_TEST_ALLOW_LOCAL_IMG=1
 export XMPP2_UPLOAD_HTTPS=1
 test_init inline-images
 

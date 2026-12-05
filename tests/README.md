@@ -119,6 +119,10 @@ default HTTP port + 1).
   self-signed certificate and exposes as `${url}`), the harness checks the
   text line, the follow-up `IMAGES` line, strangers, a fake image, the size
   cap option, carbons, MAM catch-up with the fetch queue, rooms and sign-off.
+  The server is on localhost, which the plugin refuses to fetch from, so the
+  test needs `-DXMPP2_TEST_HOOKS=ON` (it sets `XMPP2_TEST_ALLOW_LOCAL_IMG=1`)
+  and skips without it; the host rules are unit tested (`unit-upload`,
+  `unit-inline_img`, `unit-http_get`).
 - `test_correct.sh` covers XEP-0308 (incoming marker, forged ids, rooms,
   `/correct`, caps, offline delivery).
 - `test_migrate.sh` (M8): seeds prpl-jabber accounts and a buddy list in the

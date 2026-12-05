@@ -44,7 +44,8 @@ path_has_image_ext(const char *path)
 }
 
 char *
-x2_img_candidate(const char *body, const char *oob_url, gboolean allow_http)
+x2_img_candidate(const char *body, const char *oob_url, gboolean allow_http,
+                 gboolean allow_local)
 {
 	char *b, *o = NULL, *url = NULL;
 	X2UploadUrl parsed;
@@ -76,7 +77,8 @@ x2_img_candidate(const char *body, const char *oob_url, gboolean allow_http)
 		return NULL;
 	}
 	ok = x2_upload_url_parse(url, &parsed, NULL) &&
-	     path_has_image_ext(parsed.path);
+	     path_has_image_ext(parsed.path) &&
+	     (allow_local || !x2_upload_host_is_local(parsed.host));
 	x2_upload_url_clear(&parsed);
 	if (!ok) {
 		g_free(url);
