@@ -66,6 +66,11 @@ set(XMPP2_SOURCES
     src/ext/migrate_blist.c
     src/ext/migrate_clone.c
     src/ext/msgctx.c
+    src/ext/msgref.c
+    src/ext/msgref_cmd.c
+    src/ext/msgref_retract.c
+    src/ext/msgref_show.c
+    src/ext/msgref_text.c
     src/ext/statefile.c
     src/ext/upload.c
     src/ext/upload_put.c
@@ -107,9 +112,12 @@ add_library(x2core STATIC
     src/core/carbon_parse.c
     src/core/corrlog.c
     src/core/dedup.c
+    src/core/fallback.c
     src/core/forward.c
     src/core/jid.c
     src/core/mam_proto.c
+    src/core/msgref_parse.c
+    src/core/reactlog.c
     src/core/receipt_parse.c
     src/core/replace_parse.c
     src/core/migrate_map.c

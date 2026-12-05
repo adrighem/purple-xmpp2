@@ -193,6 +193,31 @@ test_room_occupant_id_needs_room_support(Fixture *f, gconstpointer data)
 }
 
 static void
+test_sender_identity_helper(Fixture *f, gconstpointer data)
+{
+	xmlnode *n = xmlnode_from_str(GROUP("bob", "g1", OCC("O1"), "x"), -1);
+	X2Msg *m = x2_msg_new(f->js, n);
+	char *s = x2_correct_sender(f->js, m);
+
+	g_assert_cmpstr(s, ==, "occ:O1");
+	g_free(s);
+	room_has_occupant_id = FALSE;
+	s = x2_correct_sender(f->js, m);
+	g_assert_cmpstr(s, ==, "room@conference.localhost/bob");
+	g_free(s);
+	x2_msg_free(m);
+	xmlnode_free(n);
+
+	n = xmlnode_from_str(CHAT("bob@localhost/phone", "m1", "", "x"), -1);
+	m = x2_msg_new(f->js, n);
+	s = x2_correct_sender(f->js, m);
+	g_assert_cmpstr(s, ==, "bob@localhost");
+	g_free(s);
+	x2_msg_free(m);
+	xmlnode_free(n);
+}
+
+static void
 test_xhtml_dropped_so_marker_shows(Fixture *f, gconstpointer data)
 {
 	receive(f, CHAT("bob@localhost/p", "m1", "", "a"));
@@ -256,6 +281,7 @@ main(int argc, char **argv)
 	T("room-nick", test_room_same_nick_only);
 	T("room-occupant-id", test_room_occupant_id_survives_nick_change);
 	T("room-occupant-id-unadvertised", test_room_occupant_id_needs_room_support);
+	T("sender-helper", test_sender_identity_helper);
 	T("xhtml", test_xhtml_dropped_so_marker_shows);
 	T("outbound", test_outbound_tracks_last_sent_and_pending);
 	T("outbound-no-body", test_outbound_without_body_ignored);

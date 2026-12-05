@@ -31,6 +31,10 @@ the server archive and shows it in the right conversation, in order, once.
 | Message correction | XEP-0308 | Corrections show as a new "corrected:" line; `/correct TEXT` fixes your last message |
 | MUC self-ping | XEP-0410 | A joined room that has been quiet for 10 minutes is pinged through your own occupant JID. If the room no longer knows you (server restart, lost session), it is rejoined silently, the archive fills the gap and one notice is shown |
 | Room bookmark sync | XEP-0402, XEP-0048 | Saved chats of the buddy list are your bookmarks on the server: bookmarks you add on another device appear (and auto-join rooms are joined), chats you add, rename or remove here are published, and changes elsewhere arrive live. Servers without PEP bookmarks use the older private XML storage |
+| Message reactions | XEP-0444 | Reactions appear as a notice line ("Alice reacted 👍 to: “…”") in 1:1 chats and rooms; `/react EMOJI ...` reacts to the last message received, `/react` alone takes yours back |
+| Message retraction, moderation | XEP-0424, XEP-0425 | A retracted or moderated message is announced by a notice line (the original line stays, libpurple cannot delete it); `/retract` takes back your last message |
+| Message replies | XEP-0461 | A reply shows one quote line (`↪ Alice: “…”`) of the message it answers instead of the sender's fallback quote; replying from Pidgin is not possible yet |
+| Occupant id | XEP-0421 | In rooms that advertise it, the same person keeps its identity across a nick change for corrections, reactions and retractions |
 | Account migration from the built-in plugin | | Copies accounts, buddy list and room bookmarks |
 | Delivery and read ticks in Pidgin | XEP-0184, XEP-0333 | Optional Pidgin plugin `pidgin-xmpp2-ticks` (new in v0.2.0): ✓ after your sent line when delivered, ✓✓ when displayed; see [Ticks in Pidgin](#ticks-in-pidgin) |
 
@@ -113,8 +117,16 @@ server still has its bookmark: remove chats while connected.
   for 60 seconds fails; you can also cancel it in the transfer window. The file
   is read with a blocking `fread()` per 64 KiB chunk, so a file on a very slow
   or stalled disk or network share can stall the Pidgin UI during that read.
-- No OMEMO or other end-to-end encryption, no message retraction, reactions, or
-  replies yet.
+- A reaction is a notice line, not a badge under the message. In a room you
+  can only react to messages the room stamped with an id (rooms with message
+  archive, XEP-0359).
+- A retracted or moderated message stays in the window and the log; a notice
+  follows it. Moderating a message from this plugin is not possible yet, only
+  receiving a moderation. `/retract` takes back messages sent in this
+  session.
+- Replies are received as a quote line; there is no way to send one yet.
+  Formatting (XHTML-IM) of a reply is dropped, as of a correction.
+- No OMEMO or other end-to-end encryption.
 - Dropped from the fork: Google Talk extensions, Jingle (voice and video), BOSH,
   Cyrus SASL, and DIGEST-MD5. Use the built-in plugin if you need them.
 - Requires libpurple 2.14 or newer (tested on 2.14.12 and 2.14.14).

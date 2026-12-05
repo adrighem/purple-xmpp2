@@ -111,6 +111,14 @@ X2MamState *x2_mam_state(JabberStream *js);
  */
 gboolean x2_mam_room_has_occupant_id(JabberStream *js, const char *room);
 
+/**
+ * Remembers a message we sent in the 1:1 conversation @a peer (the key a
+ * later archive copy gets), so a catch-up does not show it again.  The mam
+ * outbound hook does it for messages with a body; modules that send
+ * bodyless messages they also show (reactions, retractions) call it.
+ */
+void x2_mam_note_sent(JabberStream *js, const char *peer, const char *id);
+
 /* mam.c */
 /** TRUE if @a key is in the dedup set or the archive's persisted ring. */
 gboolean x2_mam_key_seen(X2MamArchive *a, const char *key);

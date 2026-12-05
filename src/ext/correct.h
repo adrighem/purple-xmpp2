@@ -32,6 +32,18 @@ typedef struct {
 
 X2CorrectState *x2_correct_state(JabberStream *js);
 
+/**
+ * Identity of the author of @a m for every check of "was this written by the
+ * same person" (corrections, retractions, reactions): the bare JID in 1:1;
+ * in a room the XEP-0421 occupant-id ("occ:ID") when the message carries one
+ * and the room advertises urn:xmpp:occupant-id:0 (a room that does not
+ * advertise it does not strip forged ids), else the full JID room/nick.  The
+ * occupant-id survives a nick change, the full JID does not.
+ *
+ * @return A newly allocated string, or NULL for a message without sender.
+ */
+char *x2_correct_sender(JabberStream *js, const X2Msg *m);
+
 /** Registers and unregisters the /correct command. */
 void x2_correct_cmd_register(void);
 void x2_correct_cmd_unregister(void);

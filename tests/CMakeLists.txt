@@ -68,7 +68,7 @@ set_tests_properties(integration-selftest PROPERTIES
 foreach(feature_test carbons carbons_off correct mam mam_bulk mam_muc
         mam_muc_bulk mam_muc_legacy mam_recovery sm sm_resume upload
         upload_fallback upload_stream upload_errors upload_https
-        receipts markers migrate selfping bookmarks bookmarks_legacy)
+        receipts markers migrate selfping bookmarks bookmarks_legacy msgref)
     add_test(NAME integration-${feature_test}
         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/integration/run_if_podman.sh
             ${CMAKE_CURRENT_SOURCE_DIR}/integration/test_${feature_test}.sh)

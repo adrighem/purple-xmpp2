@@ -532,6 +532,95 @@ Acceptance:
   JIDs, over-long text and more than 500 entries are dropped
   (`unit-bookmarks`).
 
+## M14.3: Fallback Indication (XEP-0428) (done)
+
+Status: implemented as a pure helper (ARCHITECTURE 7.12) for the message
+reference features M14.4 to M14.7. No user visible behavior on its own.
+
+Acceptance:
+- `x2_fallback_strip()` removes exactly the code point ranges marked for the
+  given extension, whole body without range, and leaves other extensions'
+  fallbacks and text alone (`tests/unit/test_fallback.c`).
+- Invalid ranges (inverted, past the end, non-numeric, signed, huge) and
+  invalid UTF-8 never cut text; multi-byte and combining characters are
+  counted in code points.
+
+## M14.4: Message reactions (XEP-0444) (done)
+
+Status: implemented (ARCHITECTURE 7.13). New module `msgref` (one registry
+entry for all of M14.4 to M14.7), `corrlog` gained the (conversation, id) ->
+display name and excerpt table, `mam.c` gained `x2_mam_note_sent()`. Tests:
+`tests/unit/test_msgref_parse.c` (emoji guard, parse, build, reaction log,
+excerpts), `tests/unit/test_msgref.c` (module in the real pipeline, 1:1 and
+room, replacement, stale, escaping), `tests/integration/test_msgref.sh`.
+
+Acceptance:
+- A bodyless `<reactions>` message from a contact no longer vanishes: a
+  system line "bob reacted 👍 to: “hello”" appears in the conversation of
+  the message (room: the room), once, also after an archive catch-up.
+- A new set replaces the old one, a repeat is silent, an empty set shows
+  "removed their reactions", a delayed older set is ignored, a target that
+  is unknown shows "to a message".
+- `/react 👍` in 1:1 and in a room sends `<reactions id=...>` with the
+  origin-id or id (1:1) or the room's stanza-id (room) of the last message
+  received; `urn:xmpp:reactions:0` is in disco and caps.
+
+## M14.5: Message retraction (XEP-0424) and moderation (XEP-0425) (done)
+
+Status: implemented (ARCHITECTURE 7.14), receive and `/retract`; sending a
+moderation is not implemented. Tests: `unit-msgref_parse` (parse of the
+current and experimental forms, build, fallback consistency), `unit-msgref`
+(author checks in 1:1 and room, occupant-id, forged and genuine moderation,
+escaping, once), `tests/integration/test_msgref.sh` (1:1, room, `/retract`,
+caps; moderation only as the negative case, the test server has no
+`mod_muc_moderate`).
+
+Acceptance:
+- A retraction by the author of a logged message writes "Alice retracted a
+  message: “quote”" into the conversation; its fallback body is not shown;
+  by another sender, or from the room itself without moderation, nothing is
+  shown.
+- A moderation from the room's bare JID writes "Message from X removed by
+  moderator Y (reason): “quote”" into the room; from an occupant or in a 1:1
+  conversation it is dropped.
+- `/retract` sends the retract element with fallback and `<store/>` for the
+  last message of ours (stanza-id in a room); caps advertise
+  `urn:xmpp:message-retract:1`.
+
+## M14.6: Message replies (XEP-0461) (done)
+
+Status: implemented, receive only (ARCHITECTURE 7.15); sending replies is
+not implemented (no UI to pick a message). Tests: `unit-msgref_parse` (reply
+parse, unquote, body setter), `unit-msgref` (known, unknown and foreign
+originals, code points, XHTML, correction order, room),
+`tests/integration/test_msgref.sh`.
+
+Acceptance:
+- A reply with a `urn:xmpp:fallback:0` quote shows the quote cut and one line
+  `↪ Alice: “quote”` of the referenced message (from the log, else from the
+  fallback text) before the reply text.
+- A reply to an unknown message without fallback is shown unchanged; a
+  fallback with an invalid range is not cut; the quote only comes from the
+  conversation of the reply; markup in the quoted text is not interpreted.
+
+## M14.7: Occupant id (XEP-0421) for message references (done)
+
+Status: implemented (ARCHITECTURE 7.16). The author identity of corrections
+moved into one function, `x2_correct_sender()`, that corrections,
+retractions and reactions share. Tests: `unit-msgref` (one identity across a
+nick change for all three, other occupant, absent on the original, ignored in
+1:1, room without support), `unit-correct` (the helper),
+`tests/integration/test_msgref.sh` (retraction after a nick change, only when
+the test room advertises occupant-id).
+
+Acceptance:
+- In a room that advertises `urn:xmpp:occupant-id:0`, the same occupant
+  under a new nick can correct, retract and replace its reaction set; an
+  occupant that took the old nick cannot.
+- In a room that does not advertise it, an `<occupant-id/>` is ignored and
+  the nick decides, for all three; existing correction behavior is unchanged
+  (`unit-correct`, `integration-correct`).
+
 ## Tech lead decisions (2026-11-19)
 
 - MAM (XEP-0313) is the offline-messaging mechanism. Stream management v1

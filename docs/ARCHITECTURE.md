@@ -152,8 +152,16 @@ src/
     receipts.c          XEP-0184
     markers.c           XEP-0333
     peerutil.c          caps policy, subscription gate, notice line (receipts, markers)
-    correct.c           XEP-0308 inbound check, marker, outbound hook
+    correct.c           XEP-0308 inbound check, marker, outbound hook, and
+                        the author identity shared with msgref (7.16)
     correct_cmd.c       /correct command
+    msgref.c            XEP-0444 reactions, XEP-0424/0425 retraction and
+                        moderation, XEP-0461 replies: inbound hook,
+                        bookkeeping, outbound hook
+    msgref_retract.c    who may retract or moderate, and the notice (7.14)
+    msgref_text.c       texts of the notices (escaping, gettext)
+    msgref_show.c       notice into a conversation, display names
+    msgref_cmd.c        /react and /retract commands
     upload.c            XEP-0363 (PurpleXfer glue)
     migrate.c           clone prpl-jabber accounts
     selfping.c          XEP-0410 timer, ping, rejoin
@@ -172,7 +180,12 @@ src/
     store.c             GKeyFile archive state: cursors and key rings
     receipt_parse.c     receipts and markers element parse/build
     replace_parse.c     correction element parse/build, sender identity, marker
-    corrlog.c           bounded (conversation, id) -> author log, last sent id
+    corrlog.c           bounded (conversation, id) -> author log, last sent id,
+                        and (conversation, id) -> display name and text excerpt
+    msgref_parse.c      reactions, retraction/moderation, reply parse/build,
+                        text excerpt for quoting
+    reactlog.c          bounded reaction set per (conversation, message, sender)
+    fallback.c          XEP-0428 fallback ranges: strip them from the body
     upload_proto.c      slot request/response, HTTP PUT request, status line
     selfping.c          XEP-0410 answer classification, idle timing
     bookmarks.c         XEP-0402/0048 parse and build, text bounds, publish-options
@@ -343,7 +356,10 @@ Order of the inbound chain (registry order matters and is fixed):
    message in the queue is dropped: a message archived after the catch-up
    began but before the server ran the query comes both ways, and the live
    copy is shown as it came, never flagged delayed.
-4. `correction`, `upload`, `receipts`, `markers` (table order): rewrite
+4. `msgref`, `correction`, `upload`, `receipts`, `markers` (table order):
+   `msgref` consumes messages that only refer to another message (7.13) and
+   rewrites replies; it must stay before `correction`, whose
+   "corrected: " prefix would shift fallback ranges (7.15). Then rewrite
    corrections, consume pure control messages (`<received/>`,
    `<displayed/>` without body).
 5. Deliver: `msgctx` calls the upstream handlers in `message.c` with the
@@ -606,7 +622,8 @@ The author is the bare JID in 1:1 and, in a room, the XEP-0421 occupant-id
 when present and the room advertises `urn:xmpp:occupant-id:0` in its
 `disco#info` (cached by `mam_muc.c`, `x2_mam_room_has_occupant_id()`: a room
 that does not advertise it does not strip forged ids), else the full JID
-(room/nick).
+(room/nick). The rule lives in `x2_correct_sender()`, shared with the
+message references (7.16).
 
 Incoming `<replace id=X>` with a body is accepted only if X was recorded in
 the same conversation from the same author. An accepted correction is
@@ -1054,6 +1071,182 @@ names the group for new chats.
   merged with the server's bookmarks at the clone's first login and
   published if the server lacks them.
 
+### 7.12 Fallback Indication (XEP-0428) (`core/fallback.c`)
+
+Helper for the message-reference features (replies, retractions, 7.13 to
+7.15). `x2_fallback_strip(message, for_ns, &removed)` removes the text that
+`<fallback xmlns='urn:xmpp:fallback:0' for='NS'/>` marks in the first
+`<body/>`: `<body start='S' end='E'/>` children give ranges in Unicode code
+points (XEP-0426: S included, E excluded), a `<body/>` child without
+attributes or a `<fallback/>` without children marks the whole body, a
+missing start is 0 and a missing end the end of the body. Overlapping
+ranges merge; fallbacks for other extensions are left alone, so a reply
+fallback never hides a retraction notice or the other way round.
+
+Safety: a range that is not a plain decimal number, has start > end or
+reaches past the end of the body is ignored (nothing is cut for it), and a
+body that is not valid UTF-8 is never cut. A sender can thus only hide text
+of its own message, never produce a half character. After a strip the
+XHTML-IM alternative is dropped, since it would be shown instead of the
+plain text and still contain the fallback. `<subject/>` ranges are ignored
+(the subject is the room topic). The removed text is returned so a reply
+can still quote it; `x2_fallback_set_body()` replaces the body text the same
+way. Unit tests: `tests/unit/test_fallback.c` (UTF-8,
+combining marks, overlaps, invalid ranges and numbers).
+
+### 7.13 Message reactions (XEP-0444)
+
+Module `msgref` (`ext/msgref.c`), in the inbound chain after `mam` (so live,
+carbon and archive copies are deduplicated before it sees them) and before
+`correction`. It shares the `corrlog` of `correction` (`x2_correct_state()`)
+and adds to it the display name and a 120 code point excerpt of every message
+with a body, under each id the message can be referred to by (`id`,
+`origin-id`, trusted `stanza-id`), without replacing the author table.
+Corrections are not recorded as originals.
+
+Receive. A message with a `<reactions id=X>` is consumed whether or not it
+has a body (some clients add a fallback body). Each `<reaction>` must pass a
+cheap emoji guard (valid UTF-8, at most 64 bytes, no control or white space
+characters, no ASCII letters, so keycaps pass), repeats are dropped, at
+most 16 are kept. `X` is looked up in the log of the same conversation: in a
+room it is the stanza-id stamped by the room (only trusted stanza-ids are
+logged), in 1:1 the origin-id or id. The sender identity is the one used for
+corrections (`x2_replace_sender()`): bare JID in 1:1, occupant-id (only from a
+room that advertises `urn:xmpp:occupant-id:0`) or full JID in a room, so a
+set survives a nick change.
+
+The reaction set is the full set of that sender and replaces the previous
+one (`core/reactlog.c`, 2048 entries): the same set again, e.g. the second
+device or the archive copy of a live one, is silent; a set older than the one
+accepted (delayed archive copy) is ignored. A new set is written as a system
+line into the conversation of the message (the IM, the open room), logged
+like a message, with the time of the reaction: "Alice reacted 👍 to: “quote
+of the original…”" (or "to a message" when the original is not in the log),
+and "You reacted…" for what we sent from another device (carbon or archive,
+`dir == OUT`). An empty set is shown as "Alice removed their reactions to:
+…", unless it repeats an earlier empty set. A reaction in a room needs a
+sender nick; one from the room itself is dropped. Dedup with MAM is the
+`mam` module's: a consumed message still has its key remembered.
+
+Send. `/react EMOJI...` (`ext/msgref_cmd.c`, IM and room) sets our reaction
+set on the newest message that came in the conversation from somebody else
+(the room's stanza-id in a group chat, so a message of a room that stamps none
+cannot be reacted to; origin-id or id in 1:1); emoji are separated by spaces,
+`/react` alone takes ours back. The message is built by
+`x2_reactions_new_message()`, gets an id and origin-id from
+`x2_msg_prepare_outgoing()`, a `<store/>` hint in 1:1, and is sent. In 1:1 the
+line is written at once and the message is remembered for the archive dedup
+(`x2_mam_note_sent()`: a bodyless message is not covered by the mam outbound
+hook); a room echoes our reaction and the echo writes the line. The module
+advertises `urn:xmpp:reactions:0` because it can send them.
+
+### 7.14 Message retraction (XEP-0424) and moderation (XEP-0425)
+
+Same module and hook as 7.13. libpurple cannot delete a line that was
+written, so a retraction is a notice, never a removal.
+
+Receive. A message with `<retract xmlns='urn:xmpp:message-retract:1' id=X/>`
+is consumed; its body is the XEP-0428 fallback for clients that do not know
+retractions and is never shown (a `<replace/>` in it is ignored: it is only
+a retraction). The experimental forms (`urn:xmpp:fasten:0` apply-to with
+`urn:xmpp:message-retract:0` / `urn:xmpp:message-moderate:0`) are read too.
+
+- By the author: accepted if `X` was logged in the same conversation from
+  the same author as the retraction's sender: bare JID in 1:1, in a room
+  occupant-id (7.16) else full JID, the rule of corrections (7.6). Notice:
+  "Alice retracted a message: “quote…”" ("You retracted…" for our other
+  device). Another author in the conversation: dropped (consumed, a warning
+  in `xmpp2-msgref`), no notice. An original that was never logged (older
+  than the session, or another conversation) cannot be checked: the notice
+  names the retracting sender only ("Alice retracted a message"), never text.
+  In a room the sender must be an occupant: a retraction from the bare room
+  JID that is not a moderation is dropped. `X` is the room's stanza-id in a
+  room (only trusted ones are logged) and the origin-id or id in 1:1.
+- By a moderator (a `<moderated xmlns='urn:xmpp:message-moderate:1' by=.../>`
+  child, XEP-0425): accepted only if the message is `type='groupchat'` and
+  its `from` is exactly the bare JID of the room (`X2Msg::archive`): the
+  room announces a moderation itself, an occupant's `room/nick` is not the
+  room. Anything else is dropped with a warning, also a moderation in 1:1.
+  Notice: "Message from Alice removed by moderator Bob (reason): “quote…”".
+  The author's name and the quote come from the log (without them: "a
+  message"), the moderator is the resource of `by` when `by` is in this
+  room (else "a moderator"), the reason is cut to 120 code points.
+
+The notice for a message is shown once (a bounded set of 1024
+conversation/id pairs), so the live copy, a carbon and the archive copy do
+not repeat it. All names, quotes and reasons are escaped.
+
+Send. `/retract` takes back our newest message of the conversation: in 1:1
+the message's id (also its origin-id, as we send them alike), in a room the
+stanza-id learned from the room's echo of that message (the outbound hook
+remembers its origin-id, the echo carries it with the stanza-id), so it works
+for messages sent in this session and echoed by the room. A correction is
+not an original: the retraction names the first message (XEP-0424). The
+message carries the retract element, `<fallback for=...>` without children
+(whole body) with the body "/me retracted a previous message, but it's
+unsupported by your client.", and a `<store/>` hint in 1:1. It gets an id and
+origin-id directly, not through `x2_msg_prepare_outgoing()`: the outbound
+hooks are for what the user wrote (the fallback must not become the next
+`/correct` target, ask for a receipt, or emit the tick signal). Advertises
+`urn:xmpp:message-retract:1` and `urn:xmpp:fallback:0`. Sending a moderation
+(the XEP-0425 IQ) is not implemented.
+
+### 7.15 Message replies (XEP-0461)
+
+Same module and hook as 7.13, receive only. A message with `<reply id=X
+to=.../>` keeps its body and gets a clean quote:
+
+1. The fallback for `urn:xmpp:reply:0` is cut from the body (`x2_fallback_strip()`,
+   7.12); the removed text is kept. Fallbacks for other extensions stay.
+2. What the reply refers to is looked up by `X` in the log of the same
+   conversation (the room's stanza-id in a room, origin-id or id in 1:1): its
+   author as shown ("You" for our own messages, the nick in a room) and the
+   start of its text (60 code points, one line). Without a log entry the
+   quote is taken from the removed fallback text (">" markers and an
+   "Anna wrote:" line removed), without a name; without either nothing is
+   added, so a reply to a message we never saw is shown as the plain text.
+3. The line `↪ Alice: “quote…”` and a newline are put before the text; the
+   XHTML-IM alternative is dropped (it would be shown instead and holds the
+   fallback). Both are plain text in `<body/>`, which the delivery code
+   escapes, so nothing of the quoted message can become markup.
+
+The reply module sits before `correction`: its "corrected: " prefix would
+otherwise shift the fallback ranges, and a corrected reply reads
+"corrected: ↪ Alice: “quote”…". The log keeps the reply's own text (without
+the quote) for later quotes and reactions. The quote never comes from
+another conversation: an id that is not in the conversation of the reply
+gets no log quote. A fallback with an invalid range is left in the text (7.12).
+
+Sending replies is not implemented (libpurple has no UI to pick a message),
+so `urn:xmpp:reply:0` is not advertised; `urn:xmpp:fallback:0` is, since
+fallbacks are understood.
+
+### 7.16 Occupant id (XEP-0421) as the identity of a reference
+
+Every check "was this written by the same person" in a room uses one
+function, `x2_correct_sender()` (`ext/correct.c`): corrections (7.6),
+retractions (7.14) and the reaction sets (7.13). In 1:1 it is the bare JID.
+In a room it is `occ:<occupant-id>` when the message carries
+`<occupant-id xmlns='urn:xmpp:occupant-id:0'/>` and the room advertises
+`urn:xmpp:occupant-id:0` in its `disco#info`, else the full JID `room/nick`.
+
+- Why the room must advertise it: only a room that implements XEP-0421
+  strips an `<occupant-id/>` an occupant adds to its own message. Without
+  that advertisement any occupant could claim another's id, so the element is
+  ignored and the nick decides. The disco result is the one `mam_muc.c` asks
+  before every join (`x2_mam_room_has_occupant_id()`); for an unknown room the
+  nick is used.
+- What it buys: the same occupant keeps its identity across a nick change,
+  so it can still correct, retract and replace its reactions, and somebody
+  who takes over an old nick is not taken for the author.
+- Conservative where the two identities meet: an original recorded under a
+  nick (written before the room stamped ids, or from a room that stamped
+  none) is not matched by a later message with an occupant-id, and the other
+  way round. The result is a refused correction or retraction, never an
+  accepted forged one.
+- A moderation does not depend on it: it is accepted from the bare room JID
+  only (7.14); the moderator's occupant-id in `<moderated/>` is not used.
+
 ## 8. Security rules (checklist for review and QA)
 
 - Carbons: outer `from` must equal our bare JID exactly; `sent`: inner
@@ -1074,6 +1267,22 @@ names the group for new chats.
   `disco#items` and our own bare JID; never for contacts or foreign
   domains (5).
 - Corrections: sender must match the original sender (7.6).
+- Occupant-id: used as the author identity only from a room that advertises
+  `urn:xmpp:occupant-id:0`; one function for corrections, retractions and
+  reactions (7.16).
+- Retraction: only the author of the original (same conversation, same
+  sender identity) may retract; a moderation counts only from the bare JID
+  of the room it is in (7.14). A fallback body of a retraction is never
+  shown.
+- Replies: the quoted message is looked up only in the conversation the
+  reply came in; the quote is plain text in the body (escaped on delivery)
+  and the fallback is cut only by valid ranges (7.12, 7.15).
+- Reactions: the reaction target is looked up only in the conversation the
+  message came in; the set is keyed by sender identity (occupant-id only
+  from a room that advertises it, else the full JID). Everything shown
+  (names, emoji, quotes) is markup-escaped; emoji are checked and limited.
+- Fallback ranges (XEP-0428): a malformed, inverted or out-of-bounds range
+  removes nothing; text that is not valid UTF-8 is never cut (7.12).
 - Receipts only to roster contacts with subscription, never for MAM/carbons.
 - Self-ping: an answer counts only if its IQ id is one we sent and its `from`
   is the occupant JID we pinged, or (errors only) the room's bare JID or its

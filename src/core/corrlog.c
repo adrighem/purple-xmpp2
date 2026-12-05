@@ -11,7 +11,19 @@ struct _X2CorrLog {
 	GHashTable *authors;   /* "peer\nid" -> sender */
 	GQueue order;          /* the keys, oldest at the head */
 	GHashTable *last_sent; /* peer -> id */
+	GHashTable *infos;     /* "peer\nid" -> X2CorrInfo (owned strings) */
+	GQueue info_order;     /* the keys of infos, oldest at the head */
 };
+
+static void
+info_free(gpointer p)
+{
+	X2CorrInfo *i = p;
+
+	g_free((char *)i->who);
+	g_free((char *)i->text);
+	g_free(i);
+}
 
 X2CorrLog *
 x2_corrlog_new(guint capacity)
@@ -27,6 +39,9 @@ x2_corrlog_new(guint capacity)
 	log->last_sent = g_hash_table_new_full(g_str_hash, g_str_equal,
 	                                       g_free, g_free);
 	g_queue_init(&log->order);
+	log->infos = g_hash_table_new_full(g_str_hash, g_str_equal, g_free,
+	                                   info_free);
+	g_queue_init(&log->info_order);
 	return log;
 }
 
@@ -38,7 +53,9 @@ x2_corrlog_free(X2CorrLog *log)
 	/* the queue holds the keys of the table, which frees them */
 	g_hash_table_destroy(log->authors);
 	g_hash_table_destroy(log->last_sent);
+	g_hash_table_destroy(log->infos);
 	g_queue_clear(&log->order);
+	g_queue_clear(&log->info_order);
 	g_free(log);
 }
 
@@ -110,4 +127,50 @@ x2_corrlog_last_sent(const X2CorrLog *log, const char *peer)
 	g_return_val_if_fail(log != NULL && peer != NULL, NULL);
 
 	return g_hash_table_lookup(log->last_sent, peer);
+}
+
+void
+x2_corrlog_set_info(X2CorrLog *log, const char *peer, const char *id,
+                    const char *who, const char *text)
+{
+	char *key;
+	X2CorrInfo *info;
+
+	g_return_if_fail(log != NULL);
+	g_return_if_fail(peer != NULL && id != NULL);
+
+	key = make_key(peer, id);
+	if (g_hash_table_contains(log->infos, key)) {
+		g_free(key);
+		return;
+	}
+	if (g_hash_table_size(log->infos) >= log->capacity) {
+		char *oldest = g_queue_pop_head(&log->info_order);
+
+		g_hash_table_remove(log->infos, oldest);
+	}
+	info = g_new0(X2CorrInfo, 1);
+	info->who = g_strdup(who);
+	info->text = g_strdup(text);
+	g_hash_table_insert(log->infos, key, info);
+	g_queue_push_tail(&log->info_order, key);
+}
+
+gboolean
+x2_corrlog_info(const X2CorrLog *log, const char *peer, const char *id,
+                X2CorrInfo *out)
+{
+	char *key;
+	const X2CorrInfo *info;
+
+	g_return_val_if_fail(log != NULL && out != NULL, FALSE);
+	g_return_val_if_fail(peer != NULL && id != NULL, FALSE);
+
+	key = make_key(peer, id);
+	info = g_hash_table_lookup(log->infos, key);
+	g_free(key);
+	if (info == NULL)
+		return FALSE;
+	*out = *info;
+	return TRUE;
 }

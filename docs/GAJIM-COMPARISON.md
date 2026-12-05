@@ -18,11 +18,12 @@ or `have` (inherited, kept).
 | Chat markers | 0333 | no | yes | done (v0.1.0: 1:1, displayed on focus; v0.2.0: ✓✓ in `pidgin-xmpp2-ticks`) |
 | Last message correction | 0308 | no | yes | done (v0.1.0: receive as "corrected:" line, `/correct`) |
 | Displayed sync across devices | 0490 | no | yes | later |
-| Message retraction | 0424 | no | yes | later |
-| Moderation (MUC) | 0425 | no | yes | later |
-| Reactions | 0444 | no | yes | later |
-| Replies | 0461 | no | yes | later |
-| Occupant id | 0421 | no | yes | later (used if present for corrections) |
+| Fallback indication | 0428 | no | yes | done (v0.3; helper for replies and retractions) |
+| Message retraction | 0424 | no | yes | done (v0.3: notice line, `/retract`) |
+| Moderation (MUC) | 0425 | no | yes | done (v0.3: receive as notice; sending moderation later) |
+| Reactions | 0444 | no | yes | done (v0.3: shown as a notice line, `/react`) |
+| Replies | 0461 | no | yes | done (v0.3: receive as a quote line; sending later) |
+| Occupant id | 0421 | no | yes | done (v0.3: author identity of corrections, reactions and retractions in rooms that advertise it) |
 | MUC self-ping | 0410 | no | yes | done (v0.3) |
 | Bookmarks 2 (PEP, autojoin sync) | 0402, 0048 | no (local blist only) | yes | done (v0.3: blist chats synced both ways, live updates, XEP-0048 fallback) |
 | Client state indication | 0352 | no | yes | later (cheap: Pidgin idle/away) |
