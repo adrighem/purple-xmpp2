@@ -141,17 +141,24 @@ put_escaped(GString *out, const char *s, gsize len)
 
 /* ---- spans ---- */
 
+/* Longest chain of opening directives looked back over: one per kind but the
+ * one that opens, so a longer chain cannot be a legitimate nesting. */
+#define OPENER_CHAIN_MAX 3
+
 /*
  * May a span start at byte @a i with directive @a c?  At the beginning of the
  * text, after white space, or after opening directives of other kinds only
- * (the chain "*_" before a "~").
+ * (the chain "*_" before a "~", at most OPENER_CHAIN_MAX of them).  The walk
+ * back is bounded: it runs at every position, so an unbounded one makes a
+ * long "*_*_*_" body quadratic.
  */
 static gboolean
 opener_ok(const char *s, gsize i, char c)
 {
 	gsize k = i;
+	guint steps;
 
-	for (;;) {
+	for (steps = 0; steps <= OPENER_CHAIN_MAX; steps++) {
 		gunichar p;
 		gsize start;
 
@@ -166,6 +173,7 @@ opener_ok(const char *s, gsize i, char c)
 		}
 		return FALSE;
 	}
+	return FALSE;
 }
 
 /* Does a URL-like token start at byte @a i, at a token start? */
@@ -176,15 +184,15 @@ url_at(const char *s, gsize len, gsize i)
 	                                     "sips:", NULL };
 	gsize n = 0, k;
 
-	if (!opener_ok(s, i, '\0'))
+	/* cheap test first: every scheme starts with a letter, and url_at() runs
+	 * at every position of the text */
+	if (!g_ascii_isalpha(s[i]) || !opener_ok(s, i, '\0'))
 		return FALSE;
 	for (k = 0; named[k] != NULL; k++)
 		if (len - i >= strlen(named[k]) &&
 		    g_ascii_strncasecmp(s + i, named[k], strlen(named[k])) == 0)
 			return TRUE;
 	/* scheme "://": a letter, then letters, digits, + - . */
-	if (!g_ascii_isalpha(s[i]))
-		return FALSE;
 	while (i + n < len && n < 16 &&
 	       (g_ascii_isalnum(s[i + n]) || s[i + n] == '+' || s[i + n] == '-' ||
 	        s[i + n] == '.'))

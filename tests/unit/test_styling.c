@@ -351,6 +351,39 @@ test_hostile(void)
 	g_string_free(s, TRUE);
 }
 
+/* The largest body (64 KiB) of directive soup renders in well under a
+ * second: opener_ok() and url_at() run at every position and must not walk
+ * back over the whole run of directives each time (this took 15 to 35 s). */
+static void
+test_hostile_time(void)
+{
+	static const char *const unit[] = {
+		"*", "*_", "*_*_", "_~_~", "*_~`", "*_~", "_*", "~`", "*_*_~",
+		NULL
+	};
+	guint u;
+
+	/* the last round is "*" followed by "_~_~...": a long chain of two
+	 * kinds after one opener */
+
+	for (u = 0; u < G_N_ELEMENTS(unit); u++) {
+		GString *s = g_string_new(NULL);
+		GTimer *t = g_timer_new();
+		char *r;
+
+		if (unit[u] == NULL)
+			g_string_append_c(s, '*');
+		while (s->len + 8 < X2_STYLING_MAX_BODY)
+			g_string_append(s, unit[u] != NULL ? unit[u] : "_~");
+		g_string_append(s, "x");
+		r = x2_styling_render(s->str);
+		g_free(r);
+		g_assert_cmpfloat(g_timer_elapsed(t, NULL), <, 1.0);
+		g_timer_destroy(t);
+		g_string_free(s, TRUE);
+	}
+}
+
 int
 main(int argc, char **argv)
 {
@@ -369,5 +402,6 @@ main(int argc, char **argv)
 	g_test_add_func("/styling/unicode", test_unicode);
 	g_test_add_func("/styling/lines", test_lines);
 	g_test_add_func("/styling/hostile", test_hostile);
+	g_test_add_func("/styling/hostile-time", test_hostile_time);
 	return g_test_run();
 }

@@ -1550,7 +1550,10 @@ character of the body goes through escaping of `&`, `<`, `>` and `"`
 spans, code, preformatted lines, quotations and links alike. Invalid UTF-8,
 an empty body and bodies over 64 KiB are not styled (NULL), and the work is
 bounded for every input: a closer search that failed is remembered per
-kind, so text full of openers that never close stays linear, and
+kind, so text full of openers that never close stays linear, the look-back
+for an opener (it runs at every position) is at most three directives
+long and the cheap test of a link (a letter) comes before it, so 64 KiB
+of `*_*_*_` renders in milliseconds instead of tens of seconds, and
 quotation depth, span nesting (four kinds) and recursion are bounded.
 
 Not styled: messages of type `error` and `headline`; messages with
@@ -1571,7 +1574,7 @@ like `> _ <` is shown by a styling client as a quotation); a received
 quotation is gray text, not an indented block; a line with directives never
 becomes a link or a mention. Tests: `unit-styling` (the XEP examples,
 nesting, code, blocks, quotations, links with underscores, emoji, NBSP,
-escaping and hostile inputs), `integration-styling` (rendered HTML through
+escaping and hostile inputs, with a timing bound), `integration-styling` (rendered HTML through
 the harness' `html=` and `htmleq=` filters; `<unstyled/>`, XHTML-IM,
 correction, option off and the disco feature).
 
@@ -1783,7 +1786,8 @@ never sent before the roster (the hook only runs while connected).
 - Styling (7.20): the body text is escaped character by character, the
   only markup is fixed tags; `<unstyled/>`, XHTML-IM, `error` and
   `headline` messages are not styled; input is bounded (64 KiB, depth 8,
-  linear scans).
+  linear scans: the opener look-back is capped at three directives, a timed
+  unit test feeds 64 KiB of hostile directive soup).
 - Inline images (7.19): fetch only for contacts in the roster and our own
   messages (rooms by option, default off); the body must be exactly the
   one link (and equal to the OOB url if there is one); https only unless
