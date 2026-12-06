@@ -1,5 +1,5 @@
 # x-release-please-start-version
-Version:        0.2.0
+Version:        0.3.0
 # x-release-please-end
 Name:           purple-xmpp2
 Release:        1%{?dist}

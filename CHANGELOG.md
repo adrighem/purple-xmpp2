@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.3.0](https://github.com/adrighem/purple-xmpp2/compare/v0.2.0...v0.3.0) (2026-12-05)
+
+
+### Features
+
+* **auth:** SCRAM-SHA-256 and tls-server-end-point channel binding ([8154d49](https://github.com/adrighem/purple-xmpp2/commit/8154d49feba66d81548a5df36d2f2f448047abdc))
+* **bookmarks:** sync saved chats with the server's room bookmarks (XEP-0402, XEP-0048) ([349d44c](https://github.com/adrighem/purple-xmpp2/commit/349d44c428d2e53ab261ef2e63d2de35cc080886))
+* **connect:** XEP-0368 direct TLS via SRV ([52df11b](https://github.com/adrighem/purple-xmpp2/commit/52df11b2cda0dd1ca9790f79a3ed0b28961dc2d4))
+* **csi:** XEP-0352 client state indication ([e0fc37d](https://github.com/adrighem/purple-xmpp2/commit/e0fc37d398ac724a13e73dc824cd3a0ebd27b3ac))
+* **fallback:** XEP-0428 fallback indication helper ([0b6fe5e](https://github.com/adrighem/purple-xmpp2/commit/0b6fe5eb058899216ed722e606ac184f73534e40))
+* **inlineimg:** show images from shared links inline ([15d5766](https://github.com/adrighem/purple-xmpp2/commit/15d576644f495725ba7df52041bb626ca93888b5))
+* **mds:** publish displayed state to other devices (XEP-0490) ([4b69168](https://github.com/adrighem/purple-xmpp2/commit/4b6916801b5ce3a214864d002562efcbd766d0e8))
+* modern XEP wave (bookmarks, reactions, retraction, inline images, Direct TLS, SCRAM-SHA-256 and more) ([3c09d9a](https://github.com/adrighem/purple-xmpp2/commit/3c09d9ab73712da9d58648007d9688a311543552))
+* **msgref:** XEP-0421 occupant-id as one author identity for references ([029936f](https://github.com/adrighem/purple-xmpp2/commit/029936fc1b735c442aa14e5756c04bdcf037fa0d))
+* **msgref:** XEP-0424 retraction and XEP-0425 moderation, /retract ([4528fc1](https://github.com/adrighem/purple-xmpp2/commit/4528fc12818b72c7fab1be294cfd5c1b505a9b8a))
+* **msgref:** XEP-0444 message reactions, receive and /react ([af564f8](https://github.com/adrighem/purple-xmpp2/commit/af564f8c30754c88b6061b278e5edf8a0804ec37))
+* **msgref:** XEP-0461 message replies, receive ([c68fcf1](https://github.com/adrighem/purple-xmpp2/commit/c68fcf15de04f0285ef3112c5d760ff3aa637bca))
+* **muc:** ping our own occupant JID in idle rooms and rejoin when dropped (XEP-0410) ([1882e98](https://github.com/adrighem/purple-xmpp2/commit/1882e98c0cfa2a96ec5e7cfa97df366451529471))
+* **spam:** report spam and block (XEP-0377 with XEP-0191) ([548ff0c](https://github.com/adrighem/purple-xmpp2/commit/548ff0cef3af2c303eef7a94582faac1dc9ba1e2))
+* **styling:** render XEP-0393 message styling in received messages ([76cd097](https://github.com/adrighem/purple-xmpp2/commit/76cd097383c2f4fccfde721686ae2cacd59de785))
+
+
+### Bug Fixes
+
+* **bookmarks:** never publish a room password the server lacked ([9b80907](https://github.com/adrighem/purple-xmpp2/commit/9b8090706a60e338bdc3143d93110a0295f4b9ed))
+* **csi:** believe only the features after TLS and authentication ([298cea5](https://github.com/adrighem/purple-xmpp2/commit/298cea55c93bb4fb0ccea22d11ee71a87c43ffce))
+* **fallback:** mark ranges in linear time ([ed466b5](https://github.com/adrighem/purple-xmpp2/commit/ed466b5e973474279682385695bc05a925507ed9))
+* **http:** free an interim head before the next parse, refuse NUL bytes ([3ac1f3a](https://github.com/adrighem/purple-xmpp2/commit/3ac1f3a2ad532af9431d24e25bd22a59af5e656b))
+* **inline-img:** a delayed room message under our nick is not ours by nick ([044e5da](https://github.com/adrighem/purple-xmpp2/commit/044e5da152bfce6cac8987cb92a4c95597a44b3b))
+* **inline-img:** never fetch from local or private hosts ([a50c5c8](https://github.com/adrighem/purple-xmpp2/commit/a50c5c81d8396fd6d209b996705a3b59105885de))
+* **inline-img:** walk the GIF blocks, refuse frames outside the screen ([767c804](https://github.com/adrighem/purple-xmpp2/commit/767c804e3fecf9a32bbc8c1d504130db3402d810))
+* **mam:** queue reactions and retractions during the catch-up ([cd85c1b](https://github.com/adrighem/purple-xmpp2/commit/cd85c1b6bb91d5847fe401863a443368c7493cd5))
+* **mds:** publish nothing for a room private message conversation ([9ee6af4](https://github.com/adrighem/purple-xmpp2/commit/9ee6af4c04ce1f55544970a75e54ce94d900d60b))
+* **msgref:** privacy of consumed notices, key spaces, per-sender dedup, names ([7c4106b](https://github.com/adrighem/purple-xmpp2/commit/7c4106b28a23bd6a80ba1edf37d923cc20184d95))
+* **spam:** refuse our own account and rooms ([74127a0](https://github.com/adrighem/purple-xmpp2/commit/74127a0b40d41ed9669703ff3b95b982b4e3b7c6))
+* **styling:** bound the opener look-back, test links by letter first ([f8fa5b5](https://github.com/adrighem/purple-xmpp2/commit/f8fa5b5a27e1eafd4462db9003cd94e8edbf53d9))
+
 ## [0.2.0](https://github.com/adrighem/purple-xmpp2/compare/v0.1.0...v0.2.0) (2026-11-20)
 
 
